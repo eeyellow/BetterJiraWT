@@ -133,10 +133,19 @@
 
     const isFiltered = Boolean(nativeFilter && (nativeFilter.isFiltered || nativeFilter.hasDirectFilter));
 
+    const hasAuthKeys = cached.apiAuthoritativeKeys instanceof Set && cached.apiAuthoritativeKeys.size > 0;
+    const validDomIssues = hasAuthKeys
+      ? domIssues.filter((iss) => cached.apiAuthoritativeKeys.has(iss.key))
+      : domIssues;
+
     let resolvedIssues = [];
-    if (domIssues.length > 0) {
-      // 原生 DOM 已有展開的卡片：先以原生 DOM 卡片為基底
-      resolvedIssues = FilterService.filterIssuesByNativeFilter(domIssues, nativeFilter);
+    if (validDomIssues.length > 0) {
+      // 原生 DOM 已有展開的卡片：若已有強制 API 同步的權威清單，則合併 API 新增卡片後再套用原生篩選
+      const baseIssues =
+        hasAuthKeys && Array.isArray(cached.allApiIssues) && cached.allApiIssues.length > 0
+          ? cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !iss.isSubtask && !isDeleted(iss))
+          : validDomIssues;
+      resolvedIssues = FilterService.filterIssuesByNativeFilter(baseIssues, nativeFilter);
     } else if (!meta.isCollapsed) {
       // 衝刺處於展開狀態，但原生 DOM 內有 0 張卡片
       if (
@@ -165,7 +174,7 @@
     }
     const incomingSources = [
       ...(Array.isArray(cached.allApiIssues) ? cached.allApiIssues : []),
-      ...domIssues
+      ...validDomIssues
     ].filter((iss) => iss && !iss.isSubtask && !isDeleted(iss));
     incomingSources.forEach((iss) => {
       if (iss && iss.key) {

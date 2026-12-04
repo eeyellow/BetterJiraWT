@@ -48,7 +48,7 @@
     const histIssuesSig = visibleIssues
       .map(
         (i) =>
-          `${i.key}:${i.summary}:${i.statusName}:${i.statusCategory || ''}:${i.storyPoints ?? ''}:${i.priorityName || ''}:${i.priorityIcon || ''}:${i.issueTypeName || ''}:${i.issueTypeIcon || ''}:${i.isUnassigned ? 'U' : 'A'}:${i.assigneeName || ''}:${i.assigneeInitials || ''}:${i.assigneeAvatar || ''}`
+          `${i.key}:${i.summary}:${i.statusName}:${i.statusCategory || ''}:${i.storyPoints ?? ''}:${i.priorityName || ''}:${i.priorityIcon || ''}:${i.prioritySvg || ''}:${i.issueTypeName || ''}:${i.issueTypeIcon || ''}:${i.parentKey || ''}:${i.parentSummary || ''}:${i.dueDate || ''}:${i.isUnassigned ? 'U' : 'A'}:${i.assigneeName || ''}:${i.assigneeInitials || ''}:${i.assigneeAvatar || ''}:${i.assigneeBgColor || ''}`
       )
       .join('|');
 

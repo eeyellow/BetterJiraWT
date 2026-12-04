@@ -4346,6 +4346,100 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ Sprint 進行中狀態以 Jira API state 與 DOM 明確標記為準檢查通過！');
   }
 
+  console.log('--- 測試 38: 點擊重新整理強制 API 同步後，卡片狀態、指派人及其他欄位皆更新且不被舊 DOM 覆蓋 ---');
+  {
+    const { IssueStore } = BetterJira;
+    IssueStore.clearUserOverrides('WMC-950');
+
+    // 1. 初始從原生 DOM 解析卡片（狀態: 待辦事項, 未指派, 優先度: Medium 帶舊 SVG, 有 Epic 與到期日, 點數 3）
+    IssueStore.mergeAndCacheIssue({
+      key: 'WMC-950',
+      summary: '舊標題',
+      statusName: '待辦事項',
+      statusCategory: 'new',
+      storyPoints: 3,
+      priorityName: 'Medium',
+      priorityIcon: '',
+      prioritySvg: '<svg id="stale-med"></svg>',
+      parentKey: 'WMC-10',
+      parentSummary: '舊 Epic',
+      dueDate: '2026-11-01',
+      assigneeName: '未指派',
+      isUnassigned: true,
+      fromDom: true,
+      _isFromDom: true
+    });
+
+    // 2. 模擬點擊「重新整理」清除覆寫並從 Jira API 取回最新資料（狀態改為已完成、指派給 Bob Chen、清空 Epic/到期日/優先度/點數）
+    IssueStore.clearUserOverrides();
+    const apiUpdated = IssueStore.normalizeJiraIssue({
+      id: '950',
+      key: 'WMC-950',
+      fields: {
+        summary: '更新後的新標題',
+        status: { name: '已完成', statusCategory: { key: 'done' } },
+        issuetype: { name: 'Story', iconUrl: 'https://swpc.atlassian.net/story.png' },
+        priority: null,
+        assignee: {
+          displayName: 'Bob Chen',
+          accountId: 'acc-bob',
+          avatarUrls: { '48x48': 'https://swpc.atlassian.net/bob.png' }
+        },
+        parent: null,
+        duedate: null,
+        story_points: null
+      }
+    });
+    assert.strictEqual(apiUpdated.statusName, '已完成', 'API 同步後狀態應立即更新為已完成');
+    assert.strictEqual(apiUpdated.statusCategory, 'done', 'API 同步後狀態分類應為 done');
+    assert.strictEqual(apiUpdated.isUnassigned, false, 'API 同步後應更新為已指派');
+    assert.strictEqual(apiUpdated.assigneeName, 'Bob Chen', 'API 同步後指派人應更新為 Bob Chen');
+    assert.strictEqual(apiUpdated.summary, '更新後的新標題', 'API 同步後標題應更新');
+    assert.strictEqual(apiUpdated.priorityName, '', 'API 同步後被清空的優先度應為空字串');
+    assert.strictEqual(apiUpdated.prioritySvg, '', 'API 同步後被清空的優先度不應殘留舊 SVG');
+    assert.strictEqual(apiUpdated.parentKey, '', 'API 同步後被移除的 Epic key 應清空');
+    assert.strictEqual(apiUpdated.parentSummary, '', 'API 同步後被移除的 Epic summary 應清空');
+    assert.strictEqual(apiUpdated.dueDate, '', 'API 同步後被清空的到期日應清空');
+    assert.strictEqual(apiUpdated.storyPoints, null, 'API 同步後被清空的點數應為 null');
+
+    // 3. 模擬隨後的畫面渲染再次執行 resolveSprintIssuesForLayout 重掃尚未重新載入頁面的舊原生 DOM
+    const afterStaleDomScan = IssueStore.mergeAndCacheIssue({
+      key: 'WMC-950',
+      summary: '舊標題',
+      statusName: '待辦事項',
+      statusCategory: 'new',
+      storyPoints: 3,
+      priorityName: 'Medium',
+      priorityIcon: '',
+      prioritySvg: '<svg id="stale-med"></svg>',
+      parentKey: 'WMC-10',
+      parentSummary: '舊 Epic',
+      dueDate: '2026-11-01',
+      assigneeName: '未指派',
+      isUnassigned: true,
+      fromDom: true,
+      _isFromDom: true
+    });
+
+    assert.strictEqual(afterStaleDomScan.statusName, '已完成', '重掃舊 DOM 後，狀態仍應維持 API 最新值「已完成」');
+    assert.strictEqual(afterStaleDomScan.statusCategory, 'done', '重掃舊 DOM 後，狀態分類仍應維持 done');
+    assert.strictEqual(afterStaleDomScan.isUnassigned, false, '重掃舊 DOM 後，isUnassigned 仍應維持 false');
+    assert.strictEqual(afterStaleDomScan.assigneeName, 'Bob Chen', '重掃舊 DOM 後，指派人仍應維持 Bob Chen');
+    assert.strictEqual(afterStaleDomScan.summary, '更新後的新標題', '重掃舊 DOM 後，標題仍應維持 API 最新值');
+    assert.strictEqual(afterStaleDomScan.priorityName, '', '重掃舊 DOM 後，已清空的優先度不應被舊 DOM 覆蓋');
+    assert.strictEqual(afterStaleDomScan.parentKey, '', '重掃舊 DOM 後，已移除的 Epic 不應被舊 DOM 覆蓋');
+    assert.strictEqual(afterStaleDomScan.dueDate, '', '重掃舊 DOM 後，已清空的到期日不應被舊 DOM 覆蓋');
+    assert.strictEqual(afterStaleDomScan.storyPoints, null, '重掃舊 DOM 後，已清空的點數不應被舊 DOM 覆蓋');
+
+    // 4. 驗證渲染簽名包含 Epic、到期日與背景色等欄位
+    const activeViewSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
+    const historyViewSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/history-sprint-view.js'), 'utf8');
+    assert(activeViewSrc.includes('i.parentKey') && activeViewSrc.includes('i.dueDate'), 'active-sprint-view.js issuesSig 應納入 parentKey 與 dueDate');
+    assert(historyViewSrc.includes('i.parentKey') && historyViewSrc.includes('i.dueDate'), 'history-sprint-view.js histIssuesSig 應納入 parentKey 與 dueDate');
+
+    console.log('✓ 點擊重新整理強制 API 同步後所有欄位更新且防舊 DOM 覆蓋測試通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

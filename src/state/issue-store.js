@@ -203,6 +203,7 @@
       const copy = {
         ...primaryIss,
         key,
+        _isFromApi: Boolean(primaryIss._isFromApi),
         assigneeTokens: Array.from(new Set(primaryIss.assigneeTokens || []))
       };
       delete copy.isUserEdit;
@@ -210,6 +211,61 @@
       issueMetadataMap.set(key, copy);
       syncMergedIssueToSprintCaches(key, copy);
       return copy;
+    }
+
+    const isApiPrimary = !primaryIss.fromDom && !primaryIss._isFromDom && Boolean(primaryIss._isFromApi);
+    const isDomPrimary = Boolean(primaryIss.fromDom || primaryIss._isFromDom);
+    const isStaleDomOverApi = !isExplicitUserUpdate && isDomPrimary && Boolean(existing._isFromApi);
+
+    // 若既有的快取已經由 Jira REST API 同步過權威資料，則背景掃描尚未刷新的原生 DOM
+    // 不可逆向覆蓋狀態、指派人、標題、點數、優先度、Epic 或到期日等欄位。
+    if (isStaleDomOverApi) {
+      const preserved = {
+        ...existing,
+        fromDom: true,
+        _isFromDom: true,
+        _isFromApi: true
+      };
+      const sameAssignee =
+        !existing.isUnassigned &&
+        !primaryIss.isUnassigned &&
+        existing.assigneeName &&
+        primaryIss.assigneeName &&
+        existing.assigneeName.toLowerCase() === primaryIss.assigneeName.toLowerCase();
+      if (sameAssignee && !preserved.assigneeBgColor && primaryIss.assigneeBgColor) {
+        preserved.assigneeBgColor = primaryIss.assigneeBgColor;
+      }
+      if (
+        !preserved.prioritySvg &&
+        primaryIss.prioritySvg &&
+        preserved.priorityName &&
+        primaryIss.priorityName &&
+        preserved.priorityName.toLowerCase() === primaryIss.priorityName.toLowerCase()
+      ) {
+        preserved.prioritySvg = primaryIss.prioritySvg;
+      }
+
+      const userOverrides = userOverridesMap.get(key);
+      if (userOverrides) {
+        Object.assign(preserved, userOverrides);
+        if (userOverrides.isUnassigned) {
+          preserved.assigneeTokens = [];
+        } else if (userOverrides.assigneeName && userOverrides.assigneeName !== '未指派') {
+          const overrideTokens = new Set(preserved.assigneeTokens || []);
+          overrideTokens.add(userOverrides.assigneeName.toLowerCase());
+          if (userOverrides.assigneeInitials) {
+            overrideTokens.add(userOverrides.assigneeInitials.toLowerCase());
+          }
+          deriveInitialsVariants(userOverrides.assigneeName, userOverrides.assigneeInitials).forEach((v) =>
+            overrideTokens.add(v.toLowerCase())
+          );
+          preserved.assigneeTokens = Array.from(overrideTokens);
+        }
+      }
+
+      issueMetadataMap.set(key, preserved);
+      syncMergedIssueToSprintCaches(key, preserved);
+      return preserved;
     }
 
     const domSide = primaryIss.fromDom ? primaryIss : existing.fromDom ? existing : primaryIss;
@@ -267,9 +323,20 @@
 
     const isAssigneeChangedByPrimary =
       !primaryIss.fromDom &&
-      primaryIss.assigneeName &&
-      existing.assigneeName &&
-      primaryIss.assigneeName.toLowerCase() !== existing.assigneeName.toLowerCase();
+      (
+        Boolean(existing.isUnassigned) !== Boolean(isUnassigned) ||
+        (
+          !isUnassigned &&
+          assigneeName &&
+          assigneeName !== '已指派' &&
+          (
+            !existing.assigneeName ||
+            isUnassignedText(existing.assigneeName) ||
+            existing.assigneeName === '已指派' ||
+            assigneeName.toLowerCase() !== existing.assigneeName.toLowerCase()
+          )
+        )
+      );
 
     const assigneeInitials = isUnassigned
       ? ''
@@ -359,13 +426,20 @@
         ? primaryIss.statusCategory
         : (domSide && domSide.statusCategory) || primaryIss.statusCategory || existing.statusCategory;
 
-    // 優先度欄位：若優先度名稱已變更，避免殘留舊優先度的 SVG
+    // 優先度欄位：若優先度名稱已變更或由 API 明確清空，避免殘留舊優先度的 SVG / Icon
+    const isPriorityExplicitlyCleared =
+      isApiPrimary && 'priorityName' in primaryIss && !primaryIss.priorityName;
     const isPriorityChanged =
-      primaryIss.priorityName &&
-      existing.priorityName &&
-      primaryIss.priorityName.toLowerCase() !== existing.priorityName.toLowerCase();
+      isPriorityExplicitlyCleared ||
+      (
+        primaryIss.priorityName &&
+        existing.priorityName &&
+        primaryIss.priorityName.toLowerCase() !== existing.priorityName.toLowerCase()
+      );
 
-    const resolvedPriorityName = primaryIss.priorityName || existing.priorityName;
+    const resolvedPriorityName = isPriorityExplicitlyCleared
+      ? ''
+      : (primaryIss.priorityName || existing.priorityName);
     const resolvedPriorityIcon = isPriorityChanged
       ? (primaryIss.priorityIcon || '')
       : (primaryIss.priorityIcon || existing.priorityIcon);
@@ -417,9 +491,9 @@
       priorityIcon: resolvedPriorityIcon,
       prioritySvg: resolvedPrioritySvg,
       priorityName: resolvedPriorityName,
-      parentKey: primaryIss.parentKey || existing.parentKey,
-      parentSummary: primaryIss.parentSummary || existing.parentSummary,
-      dueDate: primaryIss.dueDate || existing.dueDate,
+      parentKey: (isApiPrimary && 'parentKey' in primaryIss) ? (primaryIss.parentKey || '') : (primaryIss.parentKey || existing.parentKey),
+      parentSummary: (isApiPrimary && 'parentSummary' in primaryIss) ? (primaryIss.parentSummary || '') : (primaryIss.parentSummary || existing.parentSummary),
+      dueDate: (isApiPrimary && 'dueDate' in primaryIss) ? (primaryIss.dueDate || '') : (primaryIss.dueDate || existing.dueDate),
       storyPoints: resolvedStoryPoints,
       isUnassigned,
       assigneeName,
@@ -432,6 +506,7 @@
       assigneeTokens: Array.from(tokenSet),
       fromDom: Boolean(primaryIss.fromDom || existing.fromDom),
       _isFromDom: Boolean(primaryIss._isFromDom || existing._isFromDom),
+      _isFromApi: Boolean(primaryIss._isFromApi || existing._isFromApi),
       issueId: primaryIss.issueId || existing.issueId || '',
       id: primaryIss.id || existing.id || primaryIss.key
     };

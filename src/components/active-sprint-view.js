@@ -48,8 +48,14 @@
       if (Array.isArray(apiIssues) && apiIssues.length > 0) {
         const mergedList = apiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss));
         cached.allApiIssues = mergedList;
-        if (!cached.masterIssuesMap) cached.masterIssuesMap = new Map();
-        mergedList.forEach((iss) => cached.masterIssuesMap.set(iss.key, iss));
+        if (forceRefresh) {
+          cached.masterIssuesMap = new Map(mergedList.map((iss) => [iss.key, iss]));
+          cached.apiAuthoritativeKeys = new Set(mergedList.map((iss) => iss.key));
+          cached.issues = mergedList;
+        } else {
+          if (!cached.masterIssuesMap) cached.masterIssuesMap = new Map();
+          mergedList.forEach((iss) => cached.masterIssuesMap.set(iss.key, iss));
+        }
         cached.rawIssues = Array.from(cached.masterIssuesMap.values());
       } else if (!cached.allApiIssues) {
         cached.allApiIssues = [];
@@ -544,7 +550,7 @@
     const issuesSig = visibleIssues
       .map(
         (i) =>
-          `${i.key}:${i.summary}:${i.statusName}:${i.statusCategory || ''}:${i.storyPoints ?? ''}:${i.priorityName || ''}:${i.priorityIcon || ''}:${i.issueTypeName || ''}:${i.issueTypeIcon || ''}:${i.isUnassigned ? 'U' : 'A'}:${i.assigneeName || ''}:${i.assigneeInitials || ''}:${i.assigneeAvatar || ''}`
+          `${i.key}:${i.summary}:${i.statusName}:${i.statusCategory || ''}:${i.storyPoints ?? ''}:${i.priorityName || ''}:${i.priorityIcon || ''}:${i.prioritySvg || ''}:${i.issueTypeName || ''}:${i.issueTypeIcon || ''}:${i.parentKey || ''}:${i.parentSummary || ''}:${i.dueDate || ''}:${i.isUnassigned ? 'U' : 'A'}:${i.assigneeName || ''}:${i.assigneeInitials || ''}:${i.assigneeAvatar || ''}:${i.assigneeBgColor || ''}`
       )
       .join('|');
 
