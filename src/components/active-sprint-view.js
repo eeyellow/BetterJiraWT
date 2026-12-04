@@ -555,8 +555,10 @@
       ? `${filterOptions.assignees.length}:${filterOptions.types.length}:${allIssues.length}`
       : '';
 
+    const resolvedSprintState = (item.meta && item.meta.sprintState) || 'future';
     const sig = JSON.stringify({
       key,
+      sprintState: resolvedSprintState,
       count: visibleIssues.length,
       points: stats.totalPoints,
       fromApi: Boolean(sprintData.fromApi),
@@ -575,7 +577,7 @@
     customView.setAttribute('data-bjwt-render-sig', sig);
 
     const isBacklogPool = /backlog|待辦池|待辦事項/i.test(sprintData.title);
-    const isFuture = isBacklogPool || (item.meta && item.meta.sprintState === 'future');
+    const isFuture = isBacklogPool || resolvedSprintState !== 'active';
     const badgeText = isBacklogPool ? '待辦池' : (isFuture ? '未開始' : '進行中');
     const badgeClass = isFuture ? 'badge-future' : 'badge-active';
 

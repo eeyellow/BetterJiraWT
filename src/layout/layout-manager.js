@@ -460,7 +460,8 @@
       });
     });
 
-    // 依據全局看板衝刺清單 (API 或 DOM 狀態) 精確校正各衝刺之 sprintState ('active' vs 'future')
+    // 依據全局看板衝刺清單 (Jira API state) 精確校正各衝刺之 sprintState ('active' vs 'future')
+    // 當看板目前無進行中衝刺時，保留所有衝刺的真實狀態，不強行將第一個衝刺改判為 active
     const boardSprints = IssueStore && typeof IssueStore.getBoardSprints === 'function' ? IssueStore.getBoardSprints() : null;
     sprintBranches.forEach((b) => {
       if (b.meta && !b.meta.isHistorical) {
@@ -476,14 +477,6 @@
         }
       }
     });
-
-    // 若依然沒有任何衝刺判定為進行中衝刺，且第一個衝刺無「開始衝刺」標記，則將第一個衝刺設為進行中
-    if (!sprintBranches.some((b) => b.meta && b.meta.sprintState === 'active')) {
-      const firstLive = sprintBranches.find((b) => b.meta && !b.meta.isHistorical);
-      if (firstLive && firstLive.meta) {
-        firstLive.meta.sprintState = 'active';
-      }
-    }
 
     // 標記 sprintsHost 下非衝刺、也非側邊欄的其他直接子元素
     Array.from(sprintsHost.children).forEach((child) => {

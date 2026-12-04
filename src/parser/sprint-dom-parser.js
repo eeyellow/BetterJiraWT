@@ -501,43 +501,62 @@
       sprintEl.getAttribute('id') ||
       `${index}__${cleanedTitle}`;
 
-    // 判斷此衝刺狀態 ('active' | 'future')
+    // 判斷此衝刺狀態 ('active' | 'future')：以 Jira API state 與 DOM 明確標記為準，絕不以 index === 0 猜測為進行中
     let sprintState = null;
-    for (const root of searchRoots) {
-      if (!root) continue;
-      const btns = Array.from(
-        root.querySelectorAll('button, [role="button"], a, input[type="button"], input[type="submit"]')
-      ).filter((b) => !isInsideCard(b) && !isInsideExtensionUi(b));
-      const hasComplete = btns.some((b) => {
-        const txt = (b.textContent || b.value || '').trim();
-        const testid = b.getAttribute('data-testid') || '';
-        const aria = b.getAttribute('aria-label') || '';
-        return (
-          /完成衝刺|complete sprint/i.test(txt) ||
-          /complete-sprint/i.test(testid) ||
-          /完成衝刺|complete sprint/i.test(aria)
-        );
+
+    // 1. 優先採用 Jira Agile API 已載入的看板衝刺真實 state
+    const { IssueStore } = BetterJira;
+    const boardSprints = IssueStore && typeof IssueStore.getBoardSprints === 'function' ? IssueStore.getBoardSprints() : null;
+    if (Array.isArray(boardSprints) && boardSprints.length > 0) {
+      const found = boardSprints.find((s) => {
+        if (sprintId && String(s.id) === String(sprintId)) return true;
+        const sTitle = cleanSprintTitle(s.name || '');
+        return sTitle && sTitle.toLowerCase() === cleanedTitle.toLowerCase();
       });
-      if (hasComplete) {
-        sprintState = 'active';
-        break;
-      }
-      const hasStart = btns.some((b) => {
-        const txt = (b.textContent || b.value || '').trim();
-        const testid = b.getAttribute('data-testid') || '';
-        const aria = b.getAttribute('aria-label') || '';
-        return (
-          /開始衝刺|start sprint/i.test(txt) ||
-          /start-sprint/i.test(testid) ||
-          /開始衝刺|start sprint/i.test(aria)
-        );
-      });
-      if (hasStart) {
-        sprintState = 'future';
-        break;
+      if (found && (found.state === 'active' || found.state === 'future')) {
+        sprintState = found.state;
       }
     }
 
+    // 2. 若 API 尚未回傳或未匹配，檢查 DOM 明確的「完成衝刺 / 開始衝刺」按鈕
+    if (!sprintState) {
+      for (const root of searchRoots) {
+        if (!root) continue;
+        const btns = Array.from(
+          root.querySelectorAll('button, [role="button"], a, input[type="button"], input[type="submit"]')
+        ).filter((b) => !isInsideCard(b) && !isInsideExtensionUi(b));
+        const hasComplete = btns.some((b) => {
+          const txt = (b.textContent || b.value || '').trim();
+          const testid = b.getAttribute('data-testid') || '';
+          const aria = b.getAttribute('aria-label') || '';
+          return (
+            /完成衝刺|完成冲刺|complete sprint/i.test(txt) ||
+            /complete-sprint/i.test(testid) ||
+            /完成衝刺|完成冲刺|complete sprint/i.test(aria)
+          );
+        });
+        if (hasComplete) {
+          sprintState = 'active';
+          break;
+        }
+        const hasStart = btns.some((b) => {
+          const txt = (b.textContent || b.value || '').trim();
+          const testid = b.getAttribute('data-testid') || '';
+          const aria = b.getAttribute('aria-label') || '';
+          return (
+            /開始衝刺|开始冲刺|start sprint/i.test(txt) ||
+            /start-sprint/i.test(testid) ||
+            /開始衝刺|开始冲刺|start sprint/i.test(aria)
+          );
+        });
+        if (hasStart) {
+          sprintState = 'future';
+          break;
+        }
+      }
+    }
+
+    // 3. 檢查原生 DOM 明確的 active / future 樣式與 data-testid 標記
     if (!sprintState) {
       for (const root of searchRoots) {
         if (!root) continue;
@@ -562,27 +581,9 @@
       }
     }
 
+    // 4. 若無任何明確的進行中標記 (包含待辦池或全部皆未開始)，一律視為未開始 ('future')
     if (!sprintState) {
-      const { IssueStore } = BetterJira;
-      const boardSprints = IssueStore && typeof IssueStore.getBoardSprints === 'function' ? IssueStore.getBoardSprints() : null;
-      if (Array.isArray(boardSprints) && boardSprints.length > 0) {
-        const found = boardSprints.find((s) => {
-          if (sprintId && String(s.id) === String(sprintId)) return true;
-          const sTitle = cleanSprintTitle(s.name || '');
-          return sTitle && sTitle.toLowerCase() === cleanedTitle.toLowerCase();
-        });
-        if (found && (found.state === 'active' || found.state === 'future')) {
-          sprintState = found.state;
-        }
-      }
-    }
-
-    if (!sprintState && /backlog|待辦池|待辦事項/i.test(cleanedTitle)) {
       sprintState = 'future';
-    }
-
-    if (!sprintState) {
-      sprintState = index === 0 ? 'active' : 'future';
     }
 
     return {

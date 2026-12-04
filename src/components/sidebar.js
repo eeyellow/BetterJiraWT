@@ -95,7 +95,7 @@
         title: b.meta.title,
         count: b.meta.cardCount,
         points: b.meta.storyPoints,
-        state: b.meta.sprintState || (b.meta.isHistorical ? 'closed' : 'active'),
+        state: b.meta.sprintState || (b.meta.isHistorical ? 'closed' : 'future'),
         isHistorical: Boolean(b.meta.isHistorical)
       }))
     });

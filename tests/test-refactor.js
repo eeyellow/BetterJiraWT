@@ -4281,6 +4281,71 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 右鍵選單「刪除卡片」與二次確認彈窗、API 刪除與快取清理檢查通過！');
   }
 
+  // ==========================================
+  // 測試 37: 看板無進行中衝刺時不可誤判為 active，改以 Jira API state 與 DOM 明確標記為準
+  // ==========================================
+  console.log('--- 測試 37: Sprint 進行中狀態以 Jira API state 與 DOM 明確標記為準檢查 ---');
+  {
+    const { SprintDomParser, IssueStore } = BetterJira;
+    const prevBoardSprints = IssueStore.getBoardSprints ? IssueStore.getBoardSprints() : null;
+
+    // 1. 無 API 快取、且第一個衝刺 (index=0) 沒有任何明確進行中按鈕/標記時，應判為 future 而非 active
+    IssueStore.setBoardSprints([]);
+    const plainFirstSprint = new MockElement('div');
+    plainFirstSprint.setAttribute('data-sprint-id', '910');
+    const h2Plain = new MockElement('h2');
+    h2Plain.textContent = '2026-W50 尚未啟動衝刺';
+    plainFirstSprint.appendChild(h2Plain);
+    const metaPlain = SprintDomParser.extractSprintMeta(plainFirstSprint, plainFirstSprint, null, 0);
+    assert.strictEqual(metaPlain.sprintState, 'future', 'index === 0 且無明確進行中標記時，不可預設猜測為 active');
+
+    // 2. DOM 明確帶有「完成衝刺」按鈕時，應判定為 active
+    const activeDomSprint = new MockElement('div');
+    activeDomSprint.setAttribute('data-sprint-id', '911');
+    const h2Active = new MockElement('h2');
+    h2Active.textContent = '2026-W50 進行中衝刺';
+    activeDomSprint.appendChild(h2Active);
+    const completeBtn = new MockElement('button');
+    completeBtn.textContent = '完成衝刺';
+    activeDomSprint.appendChild(completeBtn);
+    const metaActiveDom = SprintDomParser.extractSprintMeta(activeDomSprint, activeDomSprint, null, 0);
+    assert.strictEqual(metaActiveDom.sprintState, 'active', 'DOM 帶有「完成衝刺」按鈕時應判定為 active');
+
+    // 3. Jira API boardSprints 明確回傳全部皆為 future 時，即使位於 index=0 也應判定為 future
+    IssueStore.setBoardSprints([
+      { id: 912, name: '2026-W51 規劃中衝刺 A', state: 'future' },
+      { id: 913, name: '2026-W52 規劃中衝刺 B', state: 'future' }
+    ]);
+    const apiFutureSprint = new MockElement('div');
+    apiFutureSprint.setAttribute('data-sprint-id', '912');
+    const h2ApiFuture = new MockElement('h2');
+    h2ApiFuture.textContent = '2026-W51 規劃中衝刺 A';
+    apiFutureSprint.appendChild(h2ApiFuture);
+    const metaApiFuture = SprintDomParser.extractSprintMeta(apiFutureSprint, apiFutureSprint, null, 0);
+    assert.strictEqual(metaApiFuture.sprintState, 'future', 'Jira API state 為 future 時應判定為 future');
+
+    // 4. Jira API boardSprints 明確回傳 state='active' 時應優先判定為 active
+    IssueStore.setBoardSprints([
+      { id: 914, name: '2026-W53 實際進行中衝刺', state: 'active' }
+    ]);
+    const apiActiveSprint = new MockElement('div');
+    apiActiveSprint.setAttribute('data-sprint-id', '914');
+    const h2ApiActive = new MockElement('h2');
+    h2ApiActive.textContent = '2026-W53 實際進行中衝刺';
+    apiActiveSprint.appendChild(h2ApiActive);
+    const metaApiActive = SprintDomParser.extractSprintMeta(apiActiveSprint, apiActiveSprint, null, 1);
+    assert.strictEqual(metaApiActive.sprintState, 'active', 'Jira API state 為 active 時應判定為 active');
+
+    // 5. 檢查 layout-manager.js 不再強行把第一個非歷史衝刺硬改成 active，且 active-sprint-view.js 將 sprintState 納入渲染簽名
+    const layoutJs = fs.readFileSync(path.resolve(__dirname, '..', 'src/layout/layout-manager.js'), 'utf8');
+    const activeViewJs = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
+    assert(!layoutJs.includes("firstLive.meta.sprintState = 'active'"), 'layout-manager.js 不可在無進行中衝刺時強行將第一個衝刺設為 active');
+    assert(activeViewJs.includes('sprintState: resolvedSprintState'), 'active-sprint-view.js 渲染簽名應納入 sprintState，確保 API 校正後立即更新狀態標籤');
+
+    IssueStore.setBoardSprints(prevBoardSprints);
+    console.log('✓ Sprint 進行中狀態以 Jira API state 與 DOM 明確標記為準檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');
