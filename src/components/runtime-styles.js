@@ -2439,163 +2439,77 @@
         cursor: not-allowed !important;
       }
 
-      /* 自製新增卡片 Modal 樣式 */
-      .bjwt-create-issue-modal {
-        position: fixed !important;
-        top: 50% !important;
-        left: 50% !important;
-        transform: translate(-50%, -50%) !important;
-        z-index: 350 !important;
-        width: min(760px, 92vw) !important;
-        max-height: 90vh !important;
-        display: flex !important;
-        flex-direction: column !important;
-        background: #ffffff !important;
-        border-radius: 12px !important;
-        border: 1px solid #e2e8f0 !important;
-        box-shadow: 0 20px 50px rgba(9, 30, 66, 0.28) !important;
-        overflow: hidden !important;
+      /* Jira 原生建立視窗增強：Workspace 固定與 Epic 選取器 */
+      [data-bjwt-workspace-locked="true"] {
+        cursor: not-allowed !important;
       }
-      .bjwt-create-issue-modal .bjwt-history-issue-modal-header {
-        background: #f8fafc !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-        padding: 14px 20px !important;
+      [data-bjwt-workspace-locked="true"] [class*="control"],
+      [data-bjwt-workspace-locked="true"] [role="combobox"],
+      [data-bjwt-workspace-locked="true"] input,
+      [data-bjwt-workspace-locked="true"] select,
+      [data-bjwt-workspace-locked="true"] button {
+        pointer-events: none !important;
+        opacity: 0.72 !important;
+        cursor: not-allowed !important;
       }
-      .bjwt-create-issue-modal .bjwt-history-issue-modal-actions {
-        margin-right: 0 !important;
-      }
-      .bjwt-create-issue-modal .bjwt-history-modal-close-btn {
-        margin-right: 0 !important;
-        right: auto !important;
-        background: #ffffff !important;
-        border-color: #cbd5e1 !important;
-        color: #475569 !important;
-      }
-      .bjwt-create-issue-modal .bjwt-history-modal-close-btn:hover {
-        background: #f1f5f9 !important;
-      }
-      .bjwt-create-workspace-tag,
-      .bjwt-create-sprint-tag {
+      .bjwt-native-workspace-lock-badge {
         display: inline-flex !important;
         align-items: center !important;
-        padding: 2px 10px !important;
-        border-radius: 999px !important;
-        font-size: 12px !important;
+        margin-left: 6px !important;
+        padding: 1px 6px !important;
+        border-radius: 4px !important;
+        font-size: 11px !important;
         font-weight: 600 !important;
-        background: #f1f5f9 !important;
-        color: #334155 !important;
+        background: var(--ds-background-neutral, #ebecf0) !important;
+        color: var(--ds-text-subtle, #42526e) !important;
+        vertical-align: middle !important;
       }
-      .bjwt-create-sprint-tag {
-        background: #eff6ff !important;
-        color: #1d4ed8 !important;
-      }
-      .bjwt-create-modal-body {
-        padding: 20px 24px !important;
-        overflow-y: auto !important;
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 16px !important;
-      }
-      .bjwt-create-top-grid {
-        display: grid !important;
-        grid-template-columns: 1fr 1fr !important;
-        gap: 16px !important;
-        align-items: end !important;
-      }
-      .bjwt-create-meta-grid {
-        display: grid !important;
-        grid-template-columns: 1fr 1fr !important;
-        gap: 14px 16px !important;
-      }
-      .bjwt-create-field-group {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 6px !important;
-      }
-      .bjwt-create-label {
-        font-size: 13px !important;
-        font-weight: 600 !important;
-        color: #1e293b !important;
-      }
-      .bjwt-required-star {
-        color: #dc2626 !important;
-      }
-      .bjwt-create-epic-wrap {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 6px !important;
-      }
-      .bjwt-create-input,
-      .bjwt-create-select,
-      .bjwt-create-textarea {
-        width: 100% !important;
+      .bjwt-native-epic-field {
+        margin: 12px 0 14px 0 !important;
+        padding: 10px 12px !important;
+        border-radius: 6px !important;
+        border: 1px solid var(--ds-border, #dfe1e6) !important;
+        background: var(--ds-surface-sunken, #f4f5f7) !important;
         box-sizing: border-box !important;
-        padding: 8px 10px !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 6px !important;
-        font-size: 13px !important;
-        color: #0f172a !important;
-        background: #ffffff !important;
-        font-family: inherit !important;
       }
-      .bjwt-create-input:focus,
-      .bjwt-create-select:focus,
-      .bjwt-create-textarea:focus {
-        outline: none !important;
-        border-color: #2563eb !important;
-        box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16) !important;
-      }
-      .bjwt-create-epic-filter {
-        font-size: 12px !important;
-        padding: 6px 10px !important;
-        background: #f8fafc !important;
-      }
-      .bjwt-create-textarea {
-        resize: vertical !important;
-        min-height: 90px !important;
-        line-height: 1.5 !important;
-      }
-      .bjwt-create-msg-banner {
-        padding: 10px 14px !important;
-        border-radius: 6px !important;
-        font-size: 13px !important;
-        font-weight: 500 !important;
-      }
-      .bjwt-create-msg-banner.is-error {
-        background: #fef2f2 !important;
-        color: #b91c1c !important;
-        border: 1px solid #fecaca !important;
-      }
-      .bjwt-create-msg-banner.is-success {
-        background: #f0fdf4 !important;
-        color: #15803d !important;
-        border: 1px solid #bbf7d0 !important;
-      }
-      .bjwt-create-modal-footer {
+      .bjwt-native-epic-header {
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        padding: 14px 24px !important;
-        border-top: 1px solid #e2e8f0 !important;
-        background: #f8fafc !important;
-        border-radius: 0 0 12px 12px !important;
+        gap: 8px !important;
+        margin-bottom: 6px !important;
       }
-      .bjwt-create-footer-right {
-        display: flex !important;
-        align-items: center !important;
-        gap: 10px !important;
-      }
-      .bjwt-create-native-fallback-btn {
-        background: transparent !important;
-        border: none !important;
-        color: #64748b !important;
+      .bjwt-native-epic-label {
         font-size: 12px !important;
-        cursor: pointer !important;
-        padding: 4px 6px !important;
-        text-decoration: underline !important;
+        font-weight: 600 !important;
+        color: var(--ds-text-subtle, #44546f) !important;
       }
-      .bjwt-create-native-fallback-btn:hover {
-        color: #2563eb !important;
+      .bjwt-native-epic-hint {
+        font-size: 11px !important;
+        color: var(--ds-text-subtlest, #626f86) !important;
+      }
+      .bjwt-native-epic-controls {
+        display: grid !important;
+        grid-template-columns: 1fr 1.6fr !important;
+        gap: 8px !important;
+      }
+      .bjwt-native-epic-filter,
+      .bjwt-native-epic-select {
+        width: 100% !important;
+        box-sizing: border-box !important;
+        padding: 7px 10px !important;
+        border: 1px solid var(--ds-border-input, #8590a2) !important;
+        border-radius: 4px !important;
+        font-size: 13px !important;
+        color: var(--ds-text, #172b4d) !important;
+        background: var(--ds-background-input, #ffffff) !important;
+        font-family: inherit !important;
+      }
+      .bjwt-native-epic-filter:focus,
+      .bjwt-native-epic-select:focus {
+        outline: none !important;
+        border-color: var(--ds-border-focused, #388bff) !important;
+        box-shadow: 0 0 0 1px var(--ds-border-focused, #388bff) !important;
       }
     `;
     (document.head || document.documentElement).appendChild(styleEl);
