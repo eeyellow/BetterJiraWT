@@ -2441,10 +2441,38 @@
 
       /* 自製新增卡片 Modal 樣式 */
       .bjwt-create-issue-modal {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        transform: translate(-50%, -50%) !important;
+        z-index: 350 !important;
         width: min(760px, 92vw) !important;
         max-height: 90vh !important;
         display: flex !important;
         flex-direction: column !important;
+        background: #ffffff !important;
+        border-radius: 12px !important;
+        border: 1px solid #e2e8f0 !important;
+        box-shadow: 0 20px 50px rgba(9, 30, 66, 0.28) !important;
+        overflow: hidden !important;
+      }
+      .bjwt-create-issue-modal .bjwt-history-issue-modal-header {
+        background: #f8fafc !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+        padding: 14px 20px !important;
+      }
+      .bjwt-create-issue-modal .bjwt-history-issue-modal-actions {
+        margin-right: 0 !important;
+      }
+      .bjwt-create-issue-modal .bjwt-history-modal-close-btn {
+        margin-right: 0 !important;
+        right: auto !important;
+        background: #ffffff !important;
+        border-color: #cbd5e1 !important;
+        color: #475569 !important;
+      }
+      .bjwt-create-issue-modal .bjwt-history-modal-close-btn:hover {
+        background: #f1f5f9 !important;
       }
       .bjwt-create-workspace-tag,
       .bjwt-create-sprint-tag {

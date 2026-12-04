@@ -4504,7 +4504,31 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
 
     global.fetch = prevFetch;
 
-    // 2. 驗證 Modal 結構與 active-sprint-view 串接
+    // 2. 實際呼叫 openCreateIssueModal 驗證開啟、Backdrop 綁定與關閉流程（避免 undefined.style 例外）
+    const prevGetElById = global.document.getElementById;
+    const prevQuerySel = global.document.querySelector;
+    global.document.getElementById = (id) => global.document.body.querySelector(`#${id}`);
+    global.document.querySelector = (sel) => global.document.body.querySelector(sel);
+    try {
+      await IssueModalComponent.openCreateIssueModal({
+        meta: { title: 'Sprint 40', sprintId: '555', key: 'WMC-100' }
+      });
+      const openedModal = document.body.querySelector('.bjwt-create-issue-modal');
+      const openedBackdrop = document.body.querySelector(`#${BetterJira.Constants.MODAL_BACKDROP_ID}`);
+      assert(openedModal !== null, 'openCreateIssueModal 應將 .bjwt-create-issue-modal 掛載至 DOM');
+      assert(openedBackdrop !== null, 'openCreateIssueModal 應建立並掛載 backdrop');
+      assert.strictEqual(typeof openedBackdrop.onclick, 'function', 'backdrop 應綁定點擊關閉事件');
+
+      // 點擊 backdrop 應能關閉新增卡片 Modal 與 backdrop
+      openedBackdrop.onclick();
+      assert.strictEqual(document.body.querySelector('.bjwt-create-issue-modal'), null, '點擊 backdrop 後應移除新增卡片 Modal');
+      assert.strictEqual(document.body.querySelector(`#${BetterJira.Constants.MODAL_BACKDROP_ID}`), null, '點擊 backdrop 後應移除 backdrop');
+    } finally {
+      global.document.getElementById = prevGetElById;
+      global.document.querySelector = prevQuerySel;
+    }
+
+    // 3. 驗證 Modal 結構與 active-sprint-view 串接
     const issueModalSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/issue-modal.js'), 'utf8');
     const activeViewSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
     assert(issueModalSrc.includes('bjwt-create-top-grid'), '新增卡片 Modal 應包含頂部兩欄配置');
