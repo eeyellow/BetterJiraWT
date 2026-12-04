@@ -402,7 +402,7 @@
         const nativeBtn = container.querySelector(
           'button[data-testid*="create-issue"], button[data-testid*="inline-issue-create"], .ghx-create-issue, button[aria-label*="建立"], button[aria-label*="Create"]'
         );
-        if (nativeBtn && !nativeBtn.classList.contains('bjwt-active-create-btn') && !nativeBtn.classList.contains('bjwt-active-inline-create-btn')) {
+        if (nativeBtn && !nativeBtn.classList.contains('bjwt-active-create-btn')) {
           nativeBtn.click();
           triggered = true;
           break;
@@ -647,25 +647,6 @@
                 : visibleIssues.map(renderIssueCardHtml).join('')
             }
           </div>
-          <div class="bjwt-active-create-card-row">
-            <button type="button" class="bjwt-active-inline-create-btn" title="在此衝刺建立卡片">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="12" y1="5" x2="12" y2="19"></line>
-                <line x1="5" y1="12" x2="19" y2="12"></line>
-              </svg>
-              建立問題 (Create Issue)
-            </button>
-            <div class="bjwt-active-inline-create-form" style="display: none;">
-              <div class="bjwt-inline-create-input-wrap">
-                <input type="text" class="bjwt-inline-create-input" placeholder="需要完成什麼工作？(按 Enter 建立)" />
-              </div>
-              <div class="bjwt-inline-create-actions">
-                <button type="button" class="bjwt-inline-create-submit-btn">建立</button>
-                <button type="button" class="bjwt-inline-create-modal-btn" title="開啟 Jira 完整建立視窗">完整視窗...</button>
-                <button type="button" class="bjwt-inline-create-cancel-btn">取消</button>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     `;
@@ -722,145 +703,22 @@
       createBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        triggerCreateIssue(item);
-      });
-    }
-
-    // 綁定卡片清單底部行內建立問題與輸入表單
-    const inlineCreateBtn = customView.querySelector('.bjwt-active-inline-create-btn');
-    const inlineCreateForm = customView.querySelector('.bjwt-active-inline-create-form');
-    const inlineInput = customView.querySelector('.bjwt-inline-create-input');
-    const inlineSubmitBtn = customView.querySelector('.bjwt-inline-create-submit-btn');
-    const inlineModalBtn = customView.querySelector('.bjwt-inline-create-modal-btn');
-    const inlineCancelBtn = customView.querySelector('.bjwt-inline-create-cancel-btn');
-
-    if (inlineCreateBtn && inlineCreateForm) {
-      const showInlineForm = () => {
-        inlineCreateBtn.style.display = 'none';
-        inlineCreateForm.style.display = 'block';
-        if (inlineInput) {
-          inlineInput.value = '';
-          inlineInput.disabled = false;
-          inlineInput.focus();
-        }
-        startSprintCreationTracking(item);
-      };
-
-      const hideInlineForm = () => {
-        inlineCreateForm.style.display = 'none';
-        inlineCreateBtn.style.display = '';
-        if (inlineInput) {
-          inlineInput.value = '';
-        }
-      };
-
-      inlineCreateBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        showInlineForm();
-      });
-
-      if (inlineCancelBtn) {
-        inlineCancelBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          hideInlineForm();
-        });
-      }
-
-      if (inlineModalBtn) {
-        inlineModalBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          hideInlineForm();
-          triggerCreateIssue(item);
-        });
-      }
-
-      const executeInlineSubmit = async () => {
-        if (!inlineInput || !inlineSubmitBtn) return;
-        const summary = (inlineInput.value || '').trim();
-        if (!summary) return;
-
-        inlineSubmitBtn.disabled = true;
-        inlineInput.disabled = true;
-        const originalText = inlineSubmitBtn.textContent;
-        inlineSubmitBtn.textContent = '建立中...';
-
-        const { JiraApiService, LayoutManager } = BetterJira;
-        let sprintId = item.meta && item.meta.sprintId;
-        if (!sprintId && JiraApiService && typeof JiraApiService.resolveSprintId === 'function') {
-          sprintId = await JiraApiService.resolveSprintId(item);
-        }
-
-        let projectKey = '';
-        if (Array.isArray(sprintData.issues) && sprintData.issues.length > 0) {
-          const firstKey = sprintData.issues[0].key || '';
-          const match = firstKey.match(/^([A-Z][A-Z0-9_]*)-\d+/);
-          if (match) projectKey = match[1];
-        }
-        if (!projectKey && item.meta && item.meta.key) {
-          const match = String(item.meta.key).match(/^([A-Z][A-Z0-9_]*)/);
-          if (match) projectKey = match[1];
-        }
-
-        let res = null;
-        if (JiraApiService && typeof JiraApiService.createIssueInSprint === 'function') {
-          res = await JiraApiService.createIssueInSprint({
-            summary,
-            sprintId,
-            projectKey
+        if (IssueModalComponent && typeof IssueModalComponent.openCreateIssueModal === 'function') {
+          IssueModalComponent.openCreateIssueModal(item, {
+            onCreated: async ({ key: createdKey, sprintTitle: createdSprintTitle }) => {
+              showSprintCreationToast(createdKey, createdSprintTitle || (item && item.meta && item.meta.title) || '');
+              await syncActiveSprintIssuesFromApi(item, true);
+              if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
+                LayoutManager.scheduleLayoutRefresh();
+              }
+            },
+            onFallbackNative: () => {
+              triggerCreateIssue(item);
+            }
           });
-        }
-
-        if (res && res.success) {
-          inlineInput.value = '';
-          inlineInput.disabled = false;
-          inlineSubmitBtn.disabled = false;
-          inlineSubmitBtn.textContent = originalText;
-          hideInlineForm();
-
-          showSprintCreationToast(res.key, sprintData.title);
-          await syncActiveSprintIssuesFromApi(item, true);
-          if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
-            LayoutManager.scheduleLayoutRefresh();
-          }
         } else {
-          // 若 API 直接建立失敗 (例如該專案有必填自訂欄位)，自動降級轉開完整 Jira 建立對話框，並由建立追蹤器處理
-          inlineInput.disabled = false;
-          inlineSubmitBtn.disabled = false;
-          inlineSubmitBtn.textContent = originalText;
-          hideInlineForm();
           triggerCreateIssue(item);
         }
-      };
-
-      if (inlineSubmitBtn) {
-        inlineSubmitBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          executeInlineSubmit();
-        });
-      }
-
-      if (inlineInput) {
-        inlineInput.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            e.stopPropagation();
-            executeInlineSubmit();
-          } else if (e.key === 'Escape') {
-            e.preventDefault();
-            e.stopPropagation();
-            hideInlineForm();
-          }
-        });
-      }
-    } else if (inlineCreateBtn) {
-      inlineCreateBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        triggerCreateIssue(item);
       });
     }
 

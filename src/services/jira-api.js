@@ -648,7 +648,25 @@
    * @param {string} [options.issueTypeName='Task'] - 問題類型名稱
    * @returns {Promise<{success: boolean, key?: string, id?: string, error?: string}>}
    */
-  async function createIssueInSprint({ summary, sprintId, projectKey = '', issueTypeName = 'Task' }) {
+  /**
+   * 透過 Jira REST API 在指定衝刺建立新卡片並自動指派至該衝刺
+   *
+   * @param {Object} params - 建立參數
+   * @returns {Promise<Object>} { success, key, id, error }
+   */
+  async function createIssueInSprint({
+    summary,
+    sprintId,
+    projectKey = '',
+    issueTypeName = 'Task',
+    parentKey = '',
+    description = '',
+    priorityName = '',
+    assigneeAccountId = '',
+    assigneeName = '',
+    storyPoints = null,
+    dueDate = ''
+  }) {
     if (!summary || !summary.trim()) {
       return { success: false, error: '卡片標題不可為空' };
     }
@@ -664,26 +682,73 @@
         return { success: false, error: '無法偵測當前專案 Key' };
       }
 
-      // 1. 呼叫 Jira Issue 建立 API (嘗試 v3 與 v2)
-      const endpoints = [
-        `${window.location.origin}/rest/api/3/issue`,
-        `${window.location.origin}/rest/api/2/issue`
+      let spFieldId = '';
+      if (storyPoints !== null && storyPoints !== undefined && storyPoints !== '') {
+        await detectStoryPointsCustomField();
+        spFieldId = BetterJira.IssueStore.getStoryPointsFieldId() || '';
+      }
+
+      const buildFields = (includeOptional) => {
+        const fields = {
+          project: { key: effectiveProjectKey },
+          summary: cleanSummary,
+          issuetype: { name: issueTypeName || 'Task' }
+        };
+        if (!includeOptional) return fields;
+
+        if (parentKey && String(parentKey).trim()) {
+          fields.parent = { key: String(parentKey).trim().toUpperCase() };
+        }
+        if (description && String(description).trim()) {
+          fields.description = String(description).trim();
+        }
+        if (priorityName && String(priorityName).trim()) {
+          fields.priority = { name: String(priorityName).trim() };
+        }
+        if (assigneeAccountId && String(assigneeAccountId).trim()) {
+          fields.assignee = { accountId: String(assigneeAccountId).trim() };
+        } else if (assigneeName && String(assigneeName).trim()) {
+          fields.assignee = { name: String(assigneeName).trim() };
+        }
+        if (dueDate && String(dueDate).trim()) {
+          fields.duedate = String(dueDate).trim();
+        }
+        if (spFieldId && storyPoints !== null && storyPoints !== undefined && storyPoints !== '') {
+          const num = parseFloat(storyPoints);
+          if (!isNaN(num)) {
+            fields[spFieldId] = num;
+          }
+        }
+        return fields;
+      };
+
+      // 1. 優先使用 /rest/api/2/issue (支援純文字/Wiki 說明)，失敗再試 /rest/api/3/issue；若選填欄位導致 400 則降級基本欄位再補寫
+      const attempts = [
+        { ep: `${window.location.origin}/rest/api/2/issue`, optional: true },
+        { ep: `${window.location.origin}/rest/api/3/issue`, optional: true },
+        { ep: `${window.location.origin}/rest/api/2/issue`, optional: false }
       ];
 
       let createdData = null;
+      let usedOptional = false;
       let lastErrMsg = '';
 
-      for (const ep of endpoints) {
+      for (const att of attempts) {
         try {
-          const bodyPayload = {
-            fields: {
-              project: { key: effectiveProjectKey },
-              summary: cleanSummary,
-              issuetype: { name: issueTypeName }
-            }
-          };
+          const bodyPayload = { fields: buildFields(att.optional) };
+          // v3 description 需為 ADF 格式，若在 v3 嘗試時轉為簡單 ADF 段落
+          if (att.ep.includes('/rest/api/3/issue') && bodyPayload.fields.description && typeof bodyPayload.fields.description === 'string') {
+            bodyPayload.fields.description = {
+              type: 'doc',
+              version: 1,
+              content: bodyPayload.fields.description.split('\n').map((line) => ({
+                type: 'paragraph',
+                content: line ? [{ type: 'text', text: line }] : []
+              }))
+            };
+          }
 
-          const res = await fetch(ep, {
+          const res = await fetch(att.ep, {
             method: 'POST',
             credentials: 'include',
             headers: {
@@ -695,6 +760,7 @@
 
           if (res.ok) {
             createdData = await res.json();
+            usedOptional = att.optional;
             break;
           } else {
             const errData = await res.json().catch(() => ({}));
@@ -702,6 +768,9 @@
               (errData.errors && Object.values(errData.errors).join(', ')) ||
               (errData.errorMessages && errData.errorMessages.join(', ')) ||
               `HTTP ${res.status}`;
+            if (res.status !== 400) {
+              break;
+            }
           }
         } catch (e) {
           lastErrMsg = e.message;
@@ -710,6 +779,19 @@
 
       if (!createdData || !createdData.key) {
         return { success: false, error: lastErrMsg || '建立卡片失敗' };
+      }
+
+      // 若是降級基本欄位建立成功，補寫 Epic 與 Story Points
+      if (!usedOptional) {
+        if (parentKey && String(parentKey).trim()) {
+          await updateIssueParent(createdData.key, String(parentKey).trim().toUpperCase()).catch(() => {});
+        }
+        if (storyPoints !== null && storyPoints !== undefined && storyPoints !== '') {
+          const num = parseFloat(storyPoints);
+          if (!isNaN(num)) {
+            await updateIssueEstimation(createdData.key, num).catch(() => {});
+          }
+        }
       }
 
       // 2. 將新建立的卡片移動到指定衝刺中
@@ -1376,17 +1458,21 @@
       return assignableUsersCache.get(cacheKey);
     }
 
+    const isProjectOnly = !String(issueKey).includes('-');
+    const targetParam = isProjectOnly
+      ? `project=${encodeURIComponent(issueKey)}`
+      : `issueKey=${encodeURIComponent(issueKey)}`;
     const qParam = trimmedQuery ? `&query=${encodeURIComponent(trimmedQuery)}` : '&maxResults=200';
     const uParam = trimmedQuery ? `&username=${encodeURIComponent(trimmedQuery)}` : '&maxResults=200';
 
     const endpoints = [
-      `/rest/api/3/user/assignable/search?issueKey=${encodeURIComponent(issueKey)}${qParam}`,
-      `/rest/api/2/user/assignable/search?issueKey=${encodeURIComponent(issueKey)}${qParam}`
+      `/rest/api/3/user/assignable/search?${targetParam}${qParam}`,
+      `/rest/api/2/user/assignable/search?${targetParam}${qParam}`
     ];
 
     if (trimmedQuery) {
       endpoints.push(
-        `/rest/api/2/user/assignable/search?issueKey=${encodeURIComponent(issueKey)}${uParam}`,
+        `/rest/api/2/user/assignable/search?${targetParam}${uParam}`,
         `/rest/api/3/user/search?query=${encodeURIComponent(trimmedQuery)}&maxResults=50`,
         `/rest/api/2/user/search?query=${encodeURIComponent(trimmedQuery)}&maxResults=50`,
         `/rest/api/2/user/search?username=${encodeURIComponent(trimmedQuery)}&maxResults=50`
@@ -2340,6 +2426,106 @@
     };
   }
 
+  /**
+   * 取得當前專案 / 看板的 Epic (大型工作) 清單，供建立卡片時選取
+   *
+   * @param {string} [projectKey=''] - 專案 Key
+   * @param {string} [query=''] - 搜尋關鍵字
+   * @returns {Promise<Array<{key: string, summary: string}>>} Epic 清單
+   */
+  async function fetchProjectEpics(projectKey = '', query = '') {
+    const epics = [];
+    const seen = new Set();
+    const { IssueStore } = BetterJira;
+    const kw = String(query || '').trim().toLowerCase();
+
+    const addEpic = (key, summary) => {
+      const k = String(key || '').trim().toUpperCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      epics.push({
+        key: k,
+        summary: String(summary || '').trim()
+      });
+    };
+
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      const ctx = await detectJiraContext().catch(() => ({ boardId: null, projectKey: '' }));
+      const effProjectKey = projectKey || ctx.projectKey || '';
+      const boardId = ctx.boardId;
+
+      // 1. 優先透過 Agile Board Epic API 取得未完成 Epic
+      if (boardId) {
+        try {
+          const res = await fetch(
+            `${window.location.origin}/rest/agile/1.0/board/${encodeURIComponent(boardId)}/epic?done=false&maxResults=100`,
+            { credentials: 'include', headers: { Accept: 'application/json' } }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Array.isArray(data.values)) {
+              data.values.forEach((ep) => {
+                if (ep && ep.key) {
+                  addEpic(ep.key, ep.summary || ep.name || '');
+                }
+              });
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // 2. 若 Agile Board Epic API 無結果，改用 JQL 搜尋專案內 Epic
+      if (epics.length === 0 && effProjectKey) {
+        const jql = `project = "${effProjectKey}" AND issuetype in (Epic, "大型工作") ORDER BY updated DESC`;
+        for (const ep of [
+          `${window.location.origin}/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=100&fields=summary`,
+          `${window.location.origin}/rest/api/2/search?jql=${encodeURIComponent(jql)}&maxResults=100&fields=summary`
+        ]) {
+          try {
+            const res = await fetch(ep, {
+              credentials: 'include',
+              headers: { Accept: 'application/json' }
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data && Array.isArray(data.issues)) {
+                data.issues.forEach((iss) => {
+                  if (iss && iss.key) {
+                    addEpic(iss.key, (iss.fields && iss.fields.summary) || '');
+                  }
+                });
+                break;
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    // 3. 補充本地 IssueStore 中已知的 parentKey / Epic
+    if (IssueStore && typeof IssueStore.getAllIssues === 'function') {
+      const all = IssueStore.getAllIssues() || [];
+      all.forEach((iss) => {
+        if (!iss) return;
+        if (iss.issueTypeName && /epic|大型工作/i.test(iss.issueTypeName)) {
+          addEpic(iss.key, iss.summary || '');
+        }
+        if (iss.parentKey) {
+          addEpic(iss.parentKey, iss.parentSummary || '');
+        }
+      });
+    }
+
+    if (!kw) return epics;
+    return epics.filter(
+      (ep) => ep.key.toLowerCase().includes(kw) || ep.summary.toLowerCase().includes(kw)
+    );
+  }
+
   BetterJira.JiraApiService = {
     detectJiraContext,
     detectStoryPointsCustomField,
@@ -2368,6 +2554,7 @@
     updateIssueLabels,
     fetchLabelSuggestions,
     searchParentCandidates,
+    fetchProjectEpics,
     updateIssueParent,
     resolveSprintId,
     moveIssuesToSprint,

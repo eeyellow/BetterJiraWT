@@ -1545,6 +1545,21 @@
       });
     }
 
+    const openTabBtn = modalEl.querySelector('.bjwt-history-modal-open-tab');
+    if (openTabBtn) {
+      openTabBtn.addEventListener('click', () => {
+        if (!modalEl.classList.contains('is-editing')) {
+          setTimeout(() => {
+            if (closeBtn) {
+              closeBtn.click();
+            } else {
+              closeIssueDetailModal(modalEl);
+            }
+          }, 0);
+        }
+      });
+    }
+
     // 非同步從 Jira API 取得完整卡片資訊並平滑補齊內容
     (async () => {
       try {
@@ -1734,12 +1749,403 @@
     })();
   }
 
+  /**
+   * 開啟擴充功能自製之「新增卡片」Modal
+   * 固定使用當前 Workspace（不提供 Workspace 選單），並在原 Workspace 位置提供「Epic (大型工作)」選單與「卡片類型」選單。
+   *
+   * @param {Object|null} [item=null] - 目標衝刺結構物件
+   * @param {Object} [options={}] - 回呼選項 { onCreated, onFallbackNative }
+   */
+  async function openCreateIssueModal(item = null, options = {}) {
+    const { JiraApiService, TextUtils, IssueStore } = BetterJira;
+    const { escapeHtml, cleanSprintTitle, isSubtaskTypeName } = TextUtils;
+
+    const existing = document.querySelector('.bjwt-history-issue-modal');
+    if (existing) closeIssueDetailModal(existing);
+
+    const backdrop = ensureModalBackdrop();
+    const sprintTitle = item && item.meta && item.meta.title
+      ? cleanSprintTitle(item.meta.title)
+      : '';
+    let sprintId = (item && item.meta && item.meta.sprintId) || '';
+
+    let projectKey = '';
+    if (JiraApiService && typeof JiraApiService.detectJiraContext === 'function') {
+      const ctx = await JiraApiService.detectJiraContext().catch(() => ({ projectKey: '' }));
+      projectKey = ctx.projectKey || '';
+    }
+    if (!projectKey && item && item.meta && item.meta.key) {
+      const m = String(item.meta.key).match(/^([A-Z][A-Z0-9_]*)/);
+      if (m) projectKey = m[1];
+    }
+
+    const modalEl = document.createElement('div');
+    modalEl.className = 'bjwt-history-issue-modal bjwt-create-issue-modal';
+    modalEl.setAttribute('role', 'dialog');
+    modalEl.setAttribute('aria-modal', 'true');
+    modalEl.setAttribute('aria-label', '新增卡片');
+
+    modalEl.innerHTML = `
+      <div class="bjwt-history-modal-header">
+        <div class="bjwt-history-modal-title-row">
+          <span class="bjwt-history-modal-key-badge">✨ 新增卡片</span>
+          ${projectKey ? `<span class="bjwt-create-workspace-tag" title="固定建立於目前 Workspace">專案：${escapeHtml(projectKey)}</span>` : ''}
+          ${sprintTitle ? `<span class="bjwt-create-sprint-tag" title="建立後自動加入此衝刺">衝刺：${escapeHtml(sprintTitle)}</span>` : ''}
+        </div>
+        <div class="bjwt-history-modal-actions">
+          <button
+            type="button"
+            class="bjwt-history-modal-close-btn"
+            aria-label="關閉新增卡片視窗"
+            title="關閉 (Esc)"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+      <div class="bjwt-create-modal-body">
+        <div id="bjwt-create-msg-banner" class="bjwt-create-msg-banner" style="display: none;"></div>
+
+        <!-- 最上方第一列：左側為 Epic (大型工作)，右側為 卡片類型 (無 Workspace 選單) -->
+        <div class="bjwt-create-top-grid">
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-epic-select">Epic (大型工作)</label>
+            <div class="bjwt-create-epic-wrap">
+              <input
+                type="text"
+                class="bjwt-create-input bjwt-create-epic-filter"
+                id="bjwt-create-epic-filter"
+                placeholder="搜尋 Epic 編號或名稱..."
+                autocomplete="off"
+              />
+              <select class="bjwt-create-select" id="bjwt-create-epic-select">
+                <option value="">(無 Epic / 載入中...)</option>
+              </select>
+            </div>
+          </div>
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-issuetype-select">卡片類型 <span class="bjwt-required-star">*</span></label>
+            <select class="bjwt-create-select" id="bjwt-create-issuetype-select">
+              <option value="Task">載入中...</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bjwt-create-field-group">
+          <label class="bjwt-create-label" for="bjwt-create-summary-input">摘要 / 標題 (Summary) <span class="bjwt-required-star">*</span></label>
+          <input
+            type="text"
+            class="bjwt-create-input bjwt-edit-summary-input"
+            id="bjwt-create-summary-input"
+            placeholder="請輸入工作項目摘要..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="bjwt-create-field-group">
+          <label class="bjwt-create-label" for="bjwt-create-desc-input">說明 (Description)</label>
+          <textarea
+            class="bjwt-create-textarea"
+            id="bjwt-create-desc-input"
+            rows="4"
+            placeholder="請輸入詳細說明（選填）..."
+          ></textarea>
+        </div>
+
+        <div class="bjwt-create-meta-grid">
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-assignee-select">指派人員</label>
+            <select class="bjwt-create-select" id="bjwt-create-assignee-select">
+              <option value="">未指派</option>
+            </select>
+          </div>
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-priority-select">優先度</label>
+            <select class="bjwt-create-select" id="bjwt-create-priority-select">
+              <option value="">預設</option>
+            </select>
+          </div>
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-points-input">Story Points</label>
+            <input
+              type="number"
+              class="bjwt-create-input"
+              id="bjwt-create-points-input"
+              step="0.5"
+              min="0"
+              placeholder="例如 3"
+            />
+          </div>
+          <div class="bjwt-create-field-group">
+            <label class="bjwt-create-label" for="bjwt-create-duedate-input">到期日</label>
+            <input
+              type="date"
+              class="bjwt-create-input"
+              id="bjwt-create-duedate-input"
+            />
+          </div>
+        </div>
+      </div>
+      <div class="bjwt-create-modal-footer">
+        <div class="bjwt-create-footer-left">
+          ${
+            typeof options.onFallbackNative === 'function'
+              ? '<button type="button" class="bjwt-create-native-fallback-btn" title="改用 Jira 原生建立視窗">改用 Jira 原生視窗...</button>'
+              : ''
+          }
+        </div>
+        <div class="bjwt-create-footer-right">
+          <button type="button" class="bjwt-history-modal-cancel-btn" id="bjwt-create-cancel-btn">取消</button>
+          <button type="button" class="bjwt-history-modal-save-btn" id="bjwt-create-submit-btn">建立卡片</button>
+        </div>
+      </div>
+    `;
+
+    backdrop.style.display = 'flex';
+    document.body.appendChild(modalEl);
+
+    const closeBtn = modalEl.querySelector('.bjwt-history-modal-close-btn');
+    const cancelBtn = modalEl.querySelector('#bjwt-create-cancel-btn');
+    const submitBtn = modalEl.querySelector('#bjwt-create-submit-btn');
+    const fallbackBtn = modalEl.querySelector('.bjwt-create-native-fallback-btn');
+    const msgBanner = modalEl.querySelector('#bjwt-create-msg-banner');
+    const epicFilterInput = modalEl.querySelector('#bjwt-create-epic-filter');
+    const epicSelect = modalEl.querySelector('#bjwt-create-epic-select');
+    const issueTypeSelect = modalEl.querySelector('#bjwt-create-issuetype-select');
+    const summaryInput = modalEl.querySelector('#bjwt-create-summary-input');
+    const descInput = modalEl.querySelector('#bjwt-create-desc-input');
+    const assigneeSelect = modalEl.querySelector('#bjwt-create-assignee-select');
+    const prioritySelect = modalEl.querySelector('#bjwt-create-priority-select');
+    const pointsInput = modalEl.querySelector('#bjwt-create-points-input');
+    const dueDateInput = modalEl.querySelector('#bjwt-create-duedate-input');
+
+    const closeThis = () => closeIssueDetailModal(modalEl);
+    if (closeBtn) closeBtn.addEventListener('click', closeThis);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeThis);
+    if (fallbackBtn) {
+      fallbackBtn.addEventListener('click', () => {
+        closeThis();
+        options.onFallbackNative();
+      });
+    }
+
+    const escHandler = (e) => {
+      if (e.key === 'Escape') {
+        document.removeEventListener('keydown', escHandler);
+        closeThis();
+      }
+    };
+    document.addEventListener('keydown', escHandler);
+
+    if (summaryInput && typeof summaryInput.focus === 'function') {
+      setTimeout(() => summaryInput.focus(), 40);
+    }
+
+    let allEpics = [];
+    const renderEpicOptions = (keyword = '') => {
+      if (!epicSelect) return;
+      const prevVal = epicSelect.value;
+      const kw = String(keyword || '').trim().toLowerCase();
+      const filtered = kw
+        ? allEpics.filter((ep) => ep.key.toLowerCase().includes(kw) || ep.summary.toLowerCase().includes(kw))
+        : allEpics;
+      const opts = ['<option value="">(無 Epic)</option>'];
+      filtered.forEach((ep) => {
+        const label = ep.summary ? `${ep.key} - ${ep.summary}` : ep.key;
+        opts.push(`<option value="${escapeHtml(ep.key)}">${escapeHtml(label)}</option>`);
+      });
+      epicSelect.innerHTML = opts.join('');
+      if (prevVal && filtered.some((ep) => ep.key === prevVal)) {
+        epicSelect.value = prevVal;
+      }
+    };
+
+    if (epicFilterInput) {
+      epicFilterInput.addEventListener('input', () => {
+        renderEpicOptions(epicFilterInput.value);
+      });
+    }
+
+    // 平行非同步載入 Epic、卡片類型、可指派人員、優先度
+    (async () => {
+      if (!JiraApiService) return;
+      const tasks = [];
+
+      if (typeof JiraApiService.fetchProjectEpics === 'function') {
+        tasks.push(
+          JiraApiService.fetchProjectEpics(projectKey)
+            .then((list) => {
+              if (!modalEl.isConnected) return;
+              allEpics = Array.isArray(list) ? list : [];
+              renderEpicOptions(epicFilterInput ? epicFilterInput.value : '');
+            })
+            .catch(() => {
+              if (modalEl.isConnected) renderEpicOptions();
+            })
+        );
+      }
+
+      if (typeof JiraApiService.fetchProjectIssueTypes === 'function') {
+        tasks.push(
+          JiraApiService.fetchProjectIssueTypes()
+            .then((types) => {
+              if (!modalEl.isConnected || !issueTypeSelect) return;
+              const usable = (Array.isArray(types) ? types : []).filter((t) => {
+                if (!t || !t.name) return false;
+                if (t.subtask === true) return false;
+                if (typeof isSubtaskTypeName === 'function' && isSubtaskTypeName(t.name)) return false;
+                if (/^epic$|大型工作/i.test(t.name.trim())) return false;
+                return true;
+              });
+              if (usable.length > 0) {
+                issueTypeSelect.innerHTML = usable
+                  .map((t) => `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)}</option>`)
+                  .join('');
+                const preferred = usable.find((t) => /story|任務|task/i.test(t.name));
+                if (preferred) issueTypeSelect.value = preferred.name;
+              } else {
+                issueTypeSelect.innerHTML = '<option value="Task">Task</option><option value="Story">Story</option><option value="Bug">Bug</option>';
+              }
+            })
+            .catch(() => {})
+        );
+      }
+
+      if (typeof JiraApiService.fetchAssignableUsers === 'function' && projectKey) {
+        tasks.push(
+          JiraApiService.fetchAssignableUsers(projectKey)
+            .then((users) => {
+              if (!modalEl.isConnected || !assigneeSelect) return;
+              const list = Array.isArray(users) ? users : [];
+              const opts = ['<option value="">未指派</option>'];
+              list.forEach((u) => {
+                if (!u || !u.displayName) return;
+                const val = u.accountId ? `aid:${u.accountId}` : `uname:${u.username || u.displayName}`;
+                opts.push(`<option value="${escapeHtml(val)}">${escapeHtml(u.displayName)}</option>`);
+              });
+              assigneeSelect.innerHTML = opts.join('');
+            })
+            .catch(() => {})
+        );
+      }
+
+      if (typeof JiraApiService.fetchPriorities === 'function') {
+        tasks.push(
+          JiraApiService.fetchPriorities()
+            .then((priorities) => {
+              if (!modalEl.isConnected || !prioritySelect) return;
+              const list = Array.isArray(priorities) ? priorities : [];
+              if (list.length > 0) {
+                const opts = ['<option value="">預設</option>'];
+                list.forEach((p) => {
+                  if (p && p.name) {
+                    opts.push(`<option value="${escapeHtml(p.name)}">${escapeHtml(p.name)}</option>`);
+                  }
+                });
+                prioritySelect.innerHTML = opts.join('');
+              }
+            })
+            .catch(() => {})
+        );
+      }
+
+      await Promise.all(tasks);
+    })();
+
+    const showBanner = (text, isError = true) => {
+      if (!msgBanner) return;
+      msgBanner.textContent = text;
+      msgBanner.style.display = 'block';
+      msgBanner.className = `bjwt-create-msg-banner ${isError ? 'is-error' : 'is-success'}`;
+    };
+
+    const handleSubmit = async () => {
+      const summary = summaryInput ? summaryInput.value.trim() : '';
+      if (!summary) {
+        showBanner('請輸入摘要 / 標題 (Summary)', true);
+        if (summaryInput) summaryInput.focus();
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '建立中...';
+      }
+      if (msgBanner) msgBanner.style.display = 'none';
+
+      try {
+        if (!sprintId && item && JiraApiService && typeof JiraApiService.resolveSprintId === 'function') {
+          sprintId = await JiraApiService.resolveSprintId(item).catch(() => '');
+        }
+
+        const assigneeVal = assigneeSelect ? assigneeSelect.value : '';
+        let assigneeAccountId = '';
+        let assigneeName = '';
+        if (assigneeVal.startsWith('aid:')) {
+          assigneeAccountId = assigneeVal.slice(4);
+        } else if (assigneeVal.startsWith('uname:')) {
+          assigneeName = assigneeVal.slice(6);
+        }
+
+        const rawPoints = pointsInput ? pointsInput.value.trim() : '';
+        const storyPoints = rawPoints !== '' ? parseFloat(rawPoints) : null;
+
+        const res = await JiraApiService.createIssueInSprint({
+          summary,
+          sprintId,
+          projectKey,
+          issueTypeName: issueTypeSelect ? issueTypeSelect.value : 'Task',
+          parentKey: epicSelect ? epicSelect.value : '',
+          description: descInput ? descInput.value : '',
+          priorityName: prioritySelect ? prioritySelect.value : '',
+          assigneeAccountId,
+          assigneeName,
+          storyPoints: storyPoints !== null && !isNaN(storyPoints) ? storyPoints : null,
+          dueDate: dueDateInput ? dueDateInput.value : ''
+        });
+
+        if (res && res.success) {
+          document.removeEventListener('keydown', escHandler);
+          closeThis();
+          if (typeof options.onCreated === 'function') {
+            await options.onCreated({ key: res.key, id: res.id, sprintTitle });
+          }
+        } else {
+          showBanner(`建立失敗：${(res && res.error) || '未知錯誤'}（可點擊左下角改用 Jira 原生視窗）`, true);
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '建立卡片';
+          }
+        }
+      } catch (err) {
+        showBanner(`建立失敗：${(err && err.message) || '未知錯誤'}`, true);
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '建立卡片';
+        }
+      }
+    };
+
+    if (submitBtn) {
+      submitBtn.addEventListener('click', handleSubmit);
+    }
+    if (summaryInput) {
+      summaryInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          handleSubmit();
+        }
+      });
+    }
+  }
+
   BetterJira.IssueModalComponent = {
     findIssueModalPane,
     applyIssueDetailModalTransform,
     ensureModalBackdrop,
     closeIssueDetailModal,
     cleanupIssueModalAttributes,
-    openHistoricalIssueDetailModal
+    openHistoricalIssueDetailModal,
+    openCreateIssueModal
   };
 })();

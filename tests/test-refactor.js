@@ -503,16 +503,11 @@ assert.strictEqual(typeof ActiveSprintView.triggerCreateIssue, 'function', 'trig
 
 const activeSprintViewJs = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
 assert(activeSprintViewJs.includes('bjwt-active-create-btn'), 'active-sprint-view.js 應包含頂部橫幅新增卡片按鈕 class');
-assert(activeSprintViewJs.includes('bjwt-active-inline-create-btn'), 'active-sprint-view.js 應包含卡片清單底部行內建立按鈕 class');
-assert(activeSprintViewJs.includes('bjwt-active-create-card-row'), 'active-sprint-view.js 應包含建立按鈕容器列 class');
+assert(!activeSprintViewJs.includes('bjwt-active-inline-create-btn'), 'active-sprint-view.js 不應再包含卡片清單底部行內建立按鈕 class');
+assert(!activeSprintViewJs.includes('bjwt-active-create-card-row'), 'active-sprint-view.js 不應再包含底部建立按鈕容器列 class');
 
 assert(stylesCss.includes('.bjwt-active-create-btn'), 'styles.css 應包含 .bjwt-active-create-btn 樣式');
-assert(stylesCss.includes('.bjwt-active-inline-create-btn'), 'styles.css 應包含 .bjwt-active-inline-create-btn 樣式');
-assert(stylesCss.includes('.bjwt-active-create-card-row'), 'styles.css 應包含 .bjwt-active-create-card-row 樣式');
-
 assert(runtimeStylesJs.includes('.bjwt-active-create-btn'), 'runtime-styles.js 應包含 .bjwt-active-create-btn 樣式');
-assert(runtimeStylesJs.includes('.bjwt-active-inline-create-btn'), 'runtime-styles.js 應包含 .bjwt-active-inline-create-btn 樣式');
-assert(runtimeStylesJs.includes('.bjwt-active-create-card-row'), 'runtime-styles.js 應包含 .bjwt-active-create-card-row 樣式');
 
 // 測試 triggerCreateIssue 觸發全域建立按鈕
 let clicked = false;
@@ -1536,14 +1531,12 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     'runtime-styles.js 中 .bjwt-history-modal-open-tab 應設定 margin-right: 30px !important;'
   );
 
-  // 2. 檢查「新增卡片」與「建立問題」按鈕前面不可再包含全形或半形 +
+  // 2. 檢查「新增卡片」按鈕前面不可再包含全形或半形 +，且底部「建立問題 (Create Issue)」按鈕已移除
   assert(checkActiveSprintJs.includes('新增卡片'), 'active-sprint-view.js 應保留「新增卡片」文字');
   assert(!checkActiveSprintJs.includes('＋ 新增卡片'), 'active-sprint-view.js 不應包含「＋ 新增卡片」');
   assert(!checkActiveSprintJs.includes('+ 新增卡片'), 'active-sprint-view.js 不應包含「+ 新增卡片」');
 
-  assert(checkActiveSprintJs.includes('建立問題 (Create Issue)'), 'active-sprint-view.js 應保留「建立問題 (Create Issue)」文字');
-  assert(!checkActiveSprintJs.includes('＋ 建立問題'), 'active-sprint-view.js 不應包含「＋ 建立問題」');
-  assert(!checkActiveSprintJs.includes('+ 建立問題'), 'active-sprint-view.js 不應包含「+ 建立問題」');
+  assert(!checkActiveSprintJs.includes('class="bjwt-active-inline-create-btn"'), 'active-sprint-view.js 不應再包含底部「建立問題 (Create Issue)」按鈕');
 
   console.log('✓ UI 細部調整檢查通過！');
 
@@ -3011,25 +3004,16 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     assert(appendedToast.innerHTML.includes('PROJ-1002'), 'Toast 內容應包含新卡片編號 PROJ-1002');
     assert(appendedToast.innerHTML.includes('衝刺 2026-W45'), 'Toast 內容應包含衝刺名稱');
 
-    // 5. 測試自定義檢視中行內建立表單與完整視窗按鈕結構
+    // 5. 測試已移除底部行內建立表單但仍保留建立追蹤機制
     const activeViewJs = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
-    assert(activeViewJs.includes('bjwt-active-inline-create-form'), '應包含 bjwt-active-inline-create-form 表單');
-    assert(activeViewJs.includes('bjwt-inline-create-input'), '應包含 bjwt-inline-create-input 輸入框');
-    assert(activeViewJs.includes('bjwt-inline-create-submit-btn'), '應包含 bjwt-inline-create-submit-btn 建立按鈕');
-    assert(activeViewJs.includes('bjwt-inline-create-modal-btn'), '應包含 bjwt-inline-create-modal-btn 完整視窗按鈕');
-    assert(activeViewJs.includes('bjwt-inline-create-cancel-btn'), '應包含 bjwt-inline-create-cancel-btn 取消按鈕');
+    assert(!activeViewJs.includes('bjwt-active-inline-create-form'), '不應再包含 bjwt-active-inline-create-form 表單');
     assert(activeViewJs.includes('startSprintCreationTracking'), '應包含 startSprintCreationTracking 建立追蹤機制');
 
-    // 6. 測試 CSS 樣式包含行內建立與 Toast 樣式
+    // 6. 測試 CSS 樣式包含 Toast 樣式
     const stylesCssContent = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf8');
     const runtimeStylesJsContent = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/runtime-styles.js'), 'utf8');
 
     [stylesCssContent, runtimeStylesJsContent].forEach((styleCode) => {
-      assert(styleCode.includes('.bjwt-active-inline-create-form'), '應包含 .bjwt-active-inline-create-form');
-      assert(styleCode.includes('.bjwt-inline-create-input'), '應包含 .bjwt-inline-create-input');
-      assert(styleCode.includes('.bjwt-inline-create-submit-btn'), '應包含 .bjwt-inline-create-submit-btn');
-      assert(styleCode.includes('.bjwt-inline-create-modal-btn'), '應包含 .bjwt-inline-create-modal-btn');
-      assert(styleCode.includes('.bjwt-inline-create-cancel-btn'), '應包含 .bjwt-inline-create-cancel-btn');
       assert(styleCode.includes('.bjwt-sprint-create-toast'), '應包含 .bjwt-sprint-create-toast');
     });
 
@@ -4438,6 +4422,98 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     assert(historyViewSrc.includes('i.parentKey') && historyViewSrc.includes('i.dueDate'), 'history-sprint-view.js histIssuesSig 應納入 parentKey 與 dueDate');
 
     console.log('✓ 點擊重新整理強制 API 同步後所有欄位更新且防舊 DOM 覆蓋測試通過！');
+  }
+
+  console.log('--- 測試 39: 檢視模式點擊右上角「在新分頁開啟」時同時觸發關閉按鈕檢查 ---');
+  {
+    const issueModalSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/issue-modal.js'), 'utf8');
+    assert(
+      issueModalSrc.includes("modalEl.querySelector('.bjwt-history-modal-open-tab')") &&
+        issueModalSrc.includes("!modalEl.classList.contains('is-editing')") &&
+        issueModalSrc.includes('closeBtn.click()'),
+      'issue-modal.js 應在檢視模式點擊 .bjwt-history-modal-open-tab 時觸發 closeBtn.click()'
+    );
+    console.log('✓ 檢視模式點擊右上角「在新分頁開啟」時同時觸發關閉按鈕檢查通過！');
+  }
+
+  console.log('--- 測試 40: 自製新增卡片 Modal (移除 Workspace 選單、改為 Epic 與卡片類型) 與 API 整合檢查 ---');
+  {
+    const { JiraApiService, IssueModalComponent } = BetterJira;
+    assert.strictEqual(typeof JiraApiService.fetchProjectEpics, 'function', 'JiraApiService.fetchProjectEpics 應為函式');
+    assert.strictEqual(typeof IssueModalComponent.openCreateIssueModal, 'function', 'IssueModalComponent.openCreateIssueModal 應為函式');
+
+    // 1. 測試 createIssueInSprint 帶入 Epic (parentKey)、卡片類型、說明、優先度、指派人、到期日
+    let capturedCreatePayload = null;
+    let capturedMovedSprintId = null;
+    const prevFetch = global.fetch;
+    global.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      if (u.includes('/rest/api/2/issue') && opts.method === 'POST') {
+        capturedCreatePayload = JSON.parse(opts.body);
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ id: '9901', key: 'WMC-9901' })
+        };
+      }
+      if (u.includes('/rest/agile/1.0/sprint/555/issue') && opts.method === 'POST') {
+        capturedMovedSprintId = '555';
+        return { ok: true, status: 204, json: async () => ({}) };
+      }
+      if (u.includes('/rest/agile/1.0/board/') && u.includes('/epic')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            values: [
+              { key: 'WMC-10', summary: '核心重構 Epic' },
+              { key: 'WMC-20', summary: '效能優化 Epic' }
+            ]
+          })
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    };
+
+    const epics = await JiraApiService.fetchProjectEpics('WMC');
+    assert(epics.some((e) => e.key === 'WMC-10' && e.summary === '核心重構 Epic'), 'fetchProjectEpics 應回傳 Epic 清單');
+    const filteredEpics = await JiraApiService.fetchProjectEpics('WMC', '效能');
+    assert.strictEqual(filteredEpics.length, 1, 'fetchProjectEpics 應支援關鍵字過濾');
+    assert.strictEqual(filteredEpics[0].key, 'WMC-20');
+
+    const createRes = await JiraApiService.createIssueInSprint({
+      summary: '測試建立帶 Epic 的卡片',
+      sprintId: '555',
+      projectKey: 'WMC',
+      issueTypeName: 'Story',
+      parentKey: 'WMC-10',
+      description: '詳細說明內容',
+      priorityName: 'High',
+      assigneeAccountId: 'acc-123',
+      dueDate: '2026-12-31'
+    });
+    assert.strictEqual(createRes.success, true, 'createIssueInSprint 應回傳成功');
+    assert.strictEqual(createRes.key, 'WMC-9901');
+    assert.strictEqual(capturedCreatePayload.fields.project.key, 'WMC', '應固定使用當前 projectKey');
+    assert.strictEqual(capturedCreatePayload.fields.parent.key, 'WMC-10', '應帶入所選 Epic (parent.key)');
+    assert.strictEqual(capturedCreatePayload.fields.issuetype.name, 'Story', '應帶入所選卡片類型');
+    assert.strictEqual(capturedCreatePayload.fields.priority.name, 'High', '應帶入所選優先度');
+    assert.strictEqual(capturedCreatePayload.fields.assignee.accountId, 'acc-123', '應帶入所選指派人員');
+    assert.strictEqual(capturedCreatePayload.fields.duedate, '2026-12-31', '應帶入到期日');
+    assert.strictEqual(capturedMovedSprintId, '555', '建立後應自動移入指定衝刺');
+
+    global.fetch = prevFetch;
+
+    // 2. 驗證 Modal 結構與 active-sprint-view 串接
+    const issueModalSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/issue-modal.js'), 'utf8');
+    const activeViewSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
+    assert(issueModalSrc.includes('bjwt-create-top-grid'), '新增卡片 Modal 應包含頂部兩欄配置');
+    assert(issueModalSrc.includes('Epic (大型工作)') && issueModalSrc.includes('bjwt-create-epic-select'), '左側應為 Epic (大型工作) 選單');
+    assert(issueModalSrc.includes('卡片類型') && issueModalSrc.includes('bjwt-create-issuetype-select'), '右側應為卡片類型選單');
+    assert(!issueModalSrc.includes('bjwt-create-workspace-select'), '不應提供 Workspace 選擇下拉選單');
+    assert(activeViewSrc.includes('openCreateIssueModal'), '右側欄新增卡片按鈕應呼叫 openCreateIssueModal');
+
+    console.log('✓ 自製新增卡片 Modal 與 API 整合檢查通過！');
   }
 
   console.log('============================================');
