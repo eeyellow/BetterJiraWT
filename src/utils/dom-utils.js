@@ -90,6 +90,8 @@
         el.closest('.bjwt-filter-dropdown') ||
         el.closest('#bjwt-quick-edit-popover') ||
         el.closest('#bjwt-card-context-menu') ||
+        el.closest('#bjwt-move-sprint-modal') ||
+        el.closest('#bjwt-delete-issue-modal') ||
         el.closest('#bjwt-copy-toast') ||
         el.closest(`#${MODAL_BACKDROP_ID}`) ||
         el.closest(`#${HISTORY_PICKER_MODAL_ID}`) ||

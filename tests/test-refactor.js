@@ -4153,6 +4153,134 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 右側欄頂部衝刺工具列固定於最上方與卡片區獨立捲動檢查通過！');
   }
 
+  // ==========================================
+  // 測試 36: 右鍵選單「刪除卡片」與二次確認彈窗、API 刪除與快取清理檢查
+  // ==========================================
+  console.log('--- 測試 36: 右鍵選單「刪除卡片」與二次確認彈窗、API 刪除與快取清理檢查 ---');
+  {
+    const { CardContextMenuComponent, IssueStore, JiraApiService } = BetterJira;
+
+    assert.strictEqual(typeof CardContextMenuComponent.openDeleteIssueModal, 'function', 'CardContextMenuComponent 應提供 openDeleteIssueModal');
+    assert.strictEqual(typeof JiraApiService.deleteIssue, 'function', 'JiraApiService 應提供 deleteIssue');
+    assert.strictEqual(typeof IssueStore.removeIssueFromStore, 'function', 'IssueStore 應提供 removeIssueFromStore');
+    assert.strictEqual(typeof IssueStore.isIssueDeleted, 'function', 'IssueStore 應提供 isIssueDeleted');
+
+    const cardContextMenuJs = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/card-context-menu.js'), 'utf8');
+    const stylesContent = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf8');
+    const runtimeStylesContent = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/runtime-styles.js'), 'utf8');
+
+    assert(cardContextMenuJs.includes('刪除卡片'), '右鍵選單應包含「刪除卡片」項目文字');
+    assert(cardContextMenuJs.includes('data-action="delete-issue"'), '右鍵選單應包含 data-action="delete-issue"');
+    assert(cardContextMenuJs.includes('openDeleteIssueModal'), '點擊刪除卡片應呼叫 openDeleteIssueModal 讓使用者二次確認');
+    assert(stylesContent.includes('.bjwt-context-menu-item-danger') && stylesContent.includes('.bjwt-delete-issue-confirm-btn'), 'styles.css 應包含刪除卡片選單與確認彈窗樣式');
+    assert(runtimeStylesContent.includes('.bjwt-context-menu-item-danger') && runtimeStylesContent.includes('.bjwt-delete-issue-confirm-btn'), 'runtime-styles.js 應包含刪除卡片選單與確認彈窗樣式');
+
+    const origCreateElement = global.document.createElement;
+    const origDocBody = global.document.body;
+    const origGetElementById = global.document.getElementById;
+    const origFetch = global.fetch;
+
+    global.document.createElement = (tag) => new MockElement(tag);
+    global.document.body = new MockElement('body');
+    global.document.getElementById = (id) => global.document.body.querySelector(`#${id}`);
+
+    // 1. 測試點擊「取消」不應觸發刪除 API，且關閉二次確認彈窗
+    let deleteApiCalls = 0;
+    global.fetch = async () => {
+      deleteApiCalls += 1;
+      return { ok: true, status: 204, json: async () => ({}) };
+    };
+
+    CardContextMenuComponent.openDeleteIssueModal({
+      key: 'WMC-880',
+      summary: '測試刪除卡片功能'
+    });
+
+    const modalAfterOpen = global.document.body.querySelector('#bjwt-delete-issue-modal');
+    assert(modalAfterOpen, '點擊刪除卡片後應彈出二次確認彈窗 #bjwt-delete-issue-modal');
+    assert(modalAfterOpen.innerHTML.includes('WMC-880'), '確認彈窗應顯示欲刪除之卡片編號');
+    assert(modalAfterOpen.innerHTML.includes('測試刪除卡片功能'), '確認彈窗應顯示欲刪除之卡片標題');
+
+    const cancelBtn = modalAfterOpen.querySelector('.bjwt-move-sprint-cancel-btn');
+    assert(cancelBtn, '確認彈窗應包含「取消」按鈕');
+    await cancelBtn.dispatchEvent({ type: 'click' });
+    assert.strictEqual(deleteApiCalls, 0, '點擊取消不應發送任何刪除 API 請求');
+    assert.strictEqual(global.document.body.querySelector('#bjwt-delete-issue-modal'), null, '點擊取消後應關閉確認彈窗');
+
+    // 2. 測試刪除失敗 (403 權限不足) 時保留彈窗、顯示錯誤且不移除快取
+    IssueStore.setActiveSprintCache('sprint_del_test', {
+      key: 'sprint_del_test',
+      sprintId: '777',
+      issues: [{ key: 'WMC-881', summary: '無權限刪除卡片' }],
+      rawIssues: [{ key: 'WMC-881', summary: '無權限刪除卡片' }],
+      allApiIssues: [{ key: 'WMC-881', summary: '無權限刪除卡片' }]
+    });
+
+    global.fetch = async () => ({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({ errorMessages: ['您沒有刪除此問題的權限'] }),
+      json: async () => ({ errorMessages: ['您沒有刪除此問題的權限'] })
+    });
+
+    CardContextMenuComponent.openDeleteIssueModal({
+      key: 'WMC-881',
+      summary: '無權限刪除卡片'
+    });
+    const modal403 = global.document.body.querySelector('#bjwt-delete-issue-modal');
+    const confirmBtn403 = modal403.querySelector('.bjwt-delete-issue-confirm-btn');
+    await confirmBtn403.dispatchEvent({ type: 'click' });
+
+    assert(global.document.body.querySelector('#bjwt-delete-issue-modal'), '刪除失敗時確認彈窗應保留以顯示錯誤訊息');
+    assert.strictEqual(confirmBtn403.disabled, false, '刪除失敗後確認按鈕應恢復可點擊');
+    assert.strictEqual(IssueStore.isIssueDeleted('WMC-881'), false, '刪除失敗時不可將卡片標記為已刪除');
+    modal403.remove();
+
+    // 3. 測試點擊「確認刪除」成功呼叫 DELETE API、清理 IssueStore 快取並關閉彈窗
+    IssueStore.mergeAndCacheIssue({ key: 'WMC-880', summary: '測試刪除卡片功能', statusName: 'To Do', storyPoints: 3 });
+    IssueStore.setActiveSprintCache('sprint_del_ok', {
+      key: 'sprint_del_ok',
+      sprintId: '778',
+      masterIssuesMap: new Map([['WMC-880', { key: 'WMC-880', summary: '測試刪除卡片功能' }]]),
+      issues: [{ key: 'WMC-880', summary: '測試刪除卡片功能' }, { key: 'WMC-882', summary: '保留卡片' }],
+      rawIssues: [{ key: 'WMC-880', summary: '測試刪除卡片功能' }, { key: 'WMC-882', summary: '保留卡片' }],
+      allApiIssues: [{ key: 'WMC-880', summary: '測試刪除卡片功能' }, { key: 'WMC-882', summary: '保留卡片' }]
+    });
+
+    let deletedUrl = '';
+    let deletedMethod = '';
+    global.fetch = async (url, opts = {}) => {
+      deletedUrl = String(url);
+      deletedMethod = opts.method || '';
+      return { ok: true, status: 204, json: async () => ({}) };
+    };
+
+    CardContextMenuComponent.openDeleteIssueModal({
+      key: 'WMC-880',
+      summary: '測試刪除卡片功能'
+    });
+    const modalOk = global.document.body.querySelector('#bjwt-delete-issue-modal');
+    const confirmBtnOk = modalOk.querySelector('.bjwt-delete-issue-confirm-btn');
+    await confirmBtnOk.dispatchEvent({ type: 'click' });
+
+    assert.strictEqual(deletedMethod, 'DELETE', '確認刪除應發送 HTTP DELETE 請求');
+    assert(deletedUrl.includes('/rest/api/2/issue/WMC-880?deleteSubtasks=true'), `刪除 URL 應包含 issueKey 與 deleteSubtasks=true，實際為: ${deletedUrl}`);
+    assert.strictEqual(global.document.body.querySelector('#bjwt-delete-issue-modal'), null, '刪除成功後應自動關閉確認彈窗');
+    assert.strictEqual(IssueStore.isIssueDeleted('WMC-880'), true, '刪除成功後 IssueStore.isIssueDeleted 應回傳 true');
+    assert.strictEqual(IssueStore.getCachedIssue('WMC-880'), undefined, '刪除成功後應從 issueMetadataMap 移除');
+    const sprintCacheAfter = IssueStore.getActiveSprintCache('sprint_del_ok');
+    assert.strictEqual(sprintCacheAfter.issues.length, 1, '刪除成功後應從衝刺快取移除該卡片');
+    assert.strictEqual(sprintCacheAfter.issues[0].key, 'WMC-882', '其餘未刪除卡片應完整保留');
+
+    // 還原全域 mock
+    global.document.createElement = origCreateElement;
+    global.document.body = origDocBody;
+    global.document.getElementById = origGetElementById;
+    global.fetch = origFetch;
+
+    console.log('✓ 右鍵選單「刪除卡片」與二次確認彈窗、API 刪除與快取清理檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

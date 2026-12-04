@@ -217,6 +217,20 @@
           </svg>
           <span class="bjwt-context-text">複製編號與標題</span>
         </button>
+
+        <div class="bjwt-context-divider"></div>
+
+        <!-- 5. 刪除卡片 -->
+        <button type="button" class="bjwt-context-menu-item bjwt-context-menu-item-danger" data-action="delete-issue" role="menuitem">
+          <svg class="bjwt-context-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"></polyline>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+            <path d="M10 11v6"></path>
+            <path d="M14 11v6"></path>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+          </svg>
+          <span class="bjwt-context-text">刪除卡片</span>
+        </button>
       </div>
     `;
 
@@ -273,6 +287,15 @@
       });
     }
 
+    const deleteIssueBtn = menuEl.querySelector('[data-action="delete-issue"]');
+    if (deleteIssueBtn) {
+      deleteIssueBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        close();
+        openDeleteIssueModal(issueData);
+      });
+    }
+
     // 綁定外部關閉監聽器 (點擊外部、按 Esc、視窗滾動)
     const handleDocumentClick = (e) => {
       if (menuEl && !menuEl.contains(e.target)) {
@@ -326,6 +349,7 @@
   }
 
   const MOVE_MODAL_ID = 'bjwt-move-sprint-modal';
+  const DELETE_MODAL_ID = 'bjwt-delete-issue-modal';
 
   /**
    * 取得可用於移動卡片的候選衝刺清單 (嚴格僅包含「進行中」與「未開始」，排除「已結束」歷史衝刺)
@@ -658,6 +682,165 @@
     }
   }
 
+  /**
+   * 開啟「刪除卡片」二次確認彈窗
+   *
+   * @param {Object} issueData - 卡片資訊 { key, summary, sprintItem, sprintTitle, sprintId }
+   */
+  function openDeleteIssueModal(issueData = {}) {
+    const doc = typeof document !== 'undefined' ? document : null;
+    if (!doc || !doc.body) return;
+
+    const existing = doc.getElementById(DELETE_MODAL_ID);
+    if (existing) existing.remove();
+
+    const key = String(issueData.key || '').trim();
+    const summary = String(issueData.summary || '').trim();
+    if (!key) return;
+
+    const { TextUtils, JiraApiService, IssueStore, LayoutManager, ActiveSprintView } = BetterJira;
+    const escapeHtml = (TextUtils && TextUtils.escapeHtml) ? TextUtils.escapeHtml : ((s) => String(s || ''));
+
+    const modalOverlay = doc.createElement('div');
+    modalOverlay.id = DELETE_MODAL_ID;
+    modalOverlay.setAttribute('id', DELETE_MODAL_ID);
+    modalOverlay.className = 'bjwt-move-sprint-overlay bjwt-delete-issue-overlay';
+    modalOverlay.innerHTML = `
+      <div class="bjwt-move-sprint-dialog bjwt-delete-issue-dialog" role="dialog" aria-modal="true" aria-labelledby="bjwt-delete-issue-title">
+        <div class="bjwt-move-sprint-header bjwt-delete-issue-header">
+          <div class="bjwt-move-sprint-title-group">
+            <svg class="bjwt-icon-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+              <path d="M10 11v6"></path>
+              <path d="M14 11v6"></path>
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+            </svg>
+            <h3 id="bjwt-delete-issue-title">確認刪除卡片</h3>
+          </div>
+          <button type="button" class="bjwt-move-sprint-close" title="關閉" aria-label="關閉">✕</button>
+        </div>
+        <div class="bjwt-move-sprint-body">
+          <div class="bjwt-move-sprint-issue-preview">
+            <span class="bjwt-move-sprint-badge bjwt-delete-issue-badge">${escapeHtml(key)}</span>
+            <span class="bjwt-move-sprint-summary" title="${escapeHtml(summary)}">${escapeHtml(summary || '(無標題)')}</span>
+          </div>
+          <div class="bjwt-delete-issue-warning">
+            確定要刪除卡片 <strong>${escapeHtml(key)}</strong> 嗎？此操作無法復原（若包含子任務也會一併刪除）。
+          </div>
+          <div class="bjwt-move-sprint-status" aria-live="polite"></div>
+        </div>
+        <div class="bjwt-move-sprint-footer">
+          <button type="button" class="bjwt-move-sprint-cancel-btn">取消</button>
+          <button type="button" class="bjwt-delete-issue-confirm-btn">確認刪除</button>
+        </div>
+      </div>
+    `;
+
+    doc.body.appendChild(modalOverlay);
+
+    const closeBtn = modalOverlay.querySelector('.bjwt-move-sprint-close');
+    const cancelBtn = modalOverlay.querySelector('.bjwt-move-sprint-cancel-btn');
+    const confirmBtn = modalOverlay.querySelector('.bjwt-delete-issue-confirm-btn');
+    const statusEl = modalOverlay.querySelector('.bjwt-move-sprint-status');
+    let isDeleting = false;
+
+    const handleKeydown = (e) => {
+      if (e.key === 'Escape' && !isDeleting) {
+        closeModal();
+      }
+    };
+
+    function closeModal() {
+      doc.removeEventListener('keydown', handleKeydown);
+      if (modalOverlay) {
+        if (modalOverlay.parentNode && typeof modalOverlay.parentNode.removeChild === 'function') {
+          modalOverlay.parentNode.removeChild(modalOverlay);
+        } else if (typeof modalOverlay.remove === 'function') {
+          modalOverlay.remove();
+        }
+      }
+    }
+
+    if (closeBtn) closeBtn.addEventListener('click', () => { if (!isDeleting) closeModal(); });
+    if (cancelBtn) cancelBtn.addEventListener('click', () => { if (!isDeleting) closeModal(); });
+    modalOverlay.addEventListener('click', (e) => {
+      if (e.target === modalOverlay && !isDeleting) closeModal();
+    });
+    doc.addEventListener('keydown', handleKeydown);
+
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', async () => {
+        if (isDeleting) return;
+        isDeleting = true;
+        confirmBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        if (closeBtn) closeBtn.disabled = true;
+        confirmBtn.textContent = '刪除中...';
+        if (statusEl) {
+          statusEl.textContent = `正在刪除卡片 ${key}...`;
+          statusEl.className = 'bjwt-move-sprint-status loading';
+        }
+
+        try {
+          let result = { success: false, error: '未載入 JiraApiService.deleteIssue' };
+          if (JiraApiService && typeof JiraApiService.deleteIssue === 'function') {
+            result = await JiraApiService.deleteIssue(key, { deleteSubtasks: true });
+          }
+
+          if (result && result.success) {
+            if (IssueStore && typeof IssueStore.removeIssueFromStore === 'function') {
+              IssueStore.removeIssueFromStore(key);
+            }
+
+            isDeleting = false;
+            closeModal();
+            showToast(`✓ 已刪除卡片：${key}`);
+
+            if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+              document.querySelectorAll('.bjwt-active-sprint-custom-view, .bjwt-history-sprint-branch, [data-bjwt-render-sig]').forEach((el) => {
+                el.removeAttribute('data-bjwt-render-sig');
+              });
+            }
+
+            if (
+              issueData.sprintItem &&
+              (!issueData.sprintItem.meta || !issueData.sprintItem.meta.isHistorical) &&
+              ActiveSprintView &&
+              typeof ActiveSprintView.syncActiveSprintIssuesFromApi === 'function'
+            ) {
+              ActiveSprintView.syncActiveSprintIssuesFromApi(issueData.sprintItem, true).catch(() => {});
+            }
+
+            if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
+              LayoutManager.scheduleLayoutRefresh();
+            }
+          } else {
+            isDeleting = false;
+            confirmBtn.disabled = false;
+            if (cancelBtn) cancelBtn.disabled = false;
+            if (closeBtn) closeBtn.disabled = false;
+            confirmBtn.textContent = '確認刪除';
+            if (statusEl) {
+              statusEl.textContent = (result && result.error) || '卡片刪除失敗，請確認您具備刪除此卡片的權限。';
+              statusEl.className = 'bjwt-move-sprint-status error';
+            }
+          }
+        } catch (err) {
+          isDeleting = false;
+          confirmBtn.disabled = false;
+          if (cancelBtn) cancelBtn.disabled = false;
+          if (closeBtn) closeBtn.disabled = false;
+          confirmBtn.textContent = '確認刪除';
+          if (statusEl) {
+            statusEl.textContent = '刪除錯誤：' + (err && err.message ? err.message : String(err));
+            statusEl.className = 'bjwt-move-sprint-status error';
+          }
+        }
+      });
+    }
+  }
+
   BetterJira.CardContextMenuComponent = {
     open,
     close,
@@ -666,6 +849,7 @@
     openIssueInNewTab,
     positionMenu,
     openMoveSprintModal,
+    openDeleteIssueModal,
     getCandidateMoveSprints,
     showSprintMoveToast
   };

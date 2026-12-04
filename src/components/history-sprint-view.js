@@ -24,7 +24,8 @@
     const { renderIssueCardHtml } = IssueCardComponent;
     const { openHistoricalIssueDetailModal } = IssueModalComponent;
 
-    const allIssues = (histItem.issues || []).filter((iss) => !iss.isSubtask);
+    const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
+    const allIssues = (histItem.issues || []).filter((iss) => !iss.isSubtask && !isDeleted(iss));
     const activeNativeFilter = nativeFilter || getNativeBacklogFilterState();
 
     // 透過純前端篩選服務過濾卡片 (嚴格排除子任務)

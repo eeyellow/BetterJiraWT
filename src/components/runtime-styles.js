@@ -2153,6 +2153,19 @@
         background: rgba(87, 157, 255, 0.14) !important;
         color: #579dff !important;
       }
+      .bjwt-context-menu-item-danger {
+        color: #f87171 !important;
+      }
+      .bjwt-context-menu-item-danger .bjwt-context-icon {
+        stroke: #f87171 !important;
+      }
+      .bjwt-context-menu-item-danger:hover {
+        background: rgba(239, 68, 68, 0.16) !important;
+        color: #ef4444 !important;
+      }
+      .bjwt-context-menu-item-danger:hover .bjwt-context-icon {
+        stroke: #ef4444 !important;
+      }
       .bjwt-context-sub-icon {
         font-size: 11px !important;
         color: var(--ds-text-subtle, #9fadbc) !important;
@@ -2383,6 +2396,45 @@
         background: #0065ff !important;
       }
       .bjwt-move-sprint-submit-btn:disabled {
+        opacity: 0.5 !important;
+        cursor: not-allowed !important;
+      }
+      .bjwt-delete-issue-header {
+        background: rgba(239, 68, 68, 0.12) !important;
+        border-bottom: 1px solid rgba(239, 68, 68, 0.3) !important;
+        color: #f87171 !important;
+      }
+      .bjwt-delete-issue-header .bjwt-move-sprint-title-group h3 {
+        color: #f87171 !important;
+      }
+      .bjwt-delete-issue-badge {
+        background: rgba(239, 68, 68, 0.16) !important;
+        color: #f87171 !important;
+      }
+      .bjwt-delete-issue-warning {
+        padding: 10px 12px !important;
+        border-radius: 6px !important;
+        background: rgba(239, 68, 68, 0.08) !important;
+        border: 1px solid rgba(239, 68, 68, 0.28) !important;
+        color: var(--ds-text, #dee4ea) !important;
+        font-size: 13px !important;
+        line-height: 1.5 !important;
+      }
+      .bjwt-delete-issue-confirm-btn {
+        border: none !important;
+        background: #dc2626 !important;
+        color: #ffffff !important;
+        padding: 6px 18px !important;
+        border-radius: 6px !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        cursor: pointer !important;
+        transition: background 0.15s ease !important;
+      }
+      .bjwt-delete-issue-confirm-btn:hover:not(:disabled) {
+        background: #b91c1c !important;
+      }
+      .bjwt-delete-issue-confirm-btn:disabled {
         opacity: 0.5 !important;
         cursor: not-allowed !important;
       }

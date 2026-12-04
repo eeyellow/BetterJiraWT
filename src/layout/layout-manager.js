@@ -56,10 +56,12 @@
     const cacheKey = sprintId ? `sprint_${sprintId}` : key;
 
     // 每次都從原生 DOM 讀取目前實際存在的卡片 (因為 CSS 保留了離屏尺寸，Jira 篩選後 DOM 卡片會即時增減)
+    const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
     const rawDomIssues = CardDomParser.parseIssuesFromBranch(branch, sprintEl);
     const domIssues = rawDomIssues
+      .filter((iss) => !isDeleted(iss))
       .map((iss) => IssueStore.mergeAndCacheIssue(iss))
-      .filter((iss) => !iss.isSubtask);
+      .filter((iss) => !iss.isSubtask && !isDeleted(iss));
 
     let cached = IssueStore.getActiveSprintCache(cacheKey) || IssueStore.getActiveSprintCache(key);
     // 若 IssueStore 尚未同步，但 JiraApiService 內部快取已有該衝刺卡片資料，自動取用
@@ -164,7 +166,7 @@
     const incomingSources = [
       ...(Array.isArray(cached.allApiIssues) ? cached.allApiIssues : []),
       ...domIssues
-    ].filter((iss) => iss && !iss.isSubtask);
+    ].filter((iss) => iss && !iss.isSubtask && !isDeleted(iss));
     incomingSources.forEach((iss) => {
       if (iss && iss.key) {
         const existing = cached.masterIssuesMap.get(iss.key);
@@ -172,8 +174,8 @@
       }
     });
 
-    const masterIssues = Array.from(cached.masterIssuesMap.values()).filter((iss) => !iss.isSubtask);
-    const rawAllIssues = (masterIssues.length > 0 ? masterIssues : resolvedIssues).filter((iss) => !iss.isSubtask);
+    const masterIssues = Array.from(cached.masterIssuesMap.values()).filter((iss) => !iss.isSubtask && !isDeleted(iss));
+    const rawAllIssues = (masterIssues.length > 0 ? masterIssues : resolvedIssues).filter((iss) => !iss.isSubtask && !isDeleted(iss));
     cached.rawIssues = rawAllIssues;
 
     // 若自製純前端篩選器有任何條件生效，以純前端過濾結果為準
@@ -183,7 +185,7 @@
       resolvedIssues = FrontendFilterService.filterIssues(rawAllIssues);
     }
 
-    resolvedIssues = resolvedIssues.filter((iss) => !iss.isSubtask);
+    resolvedIssues = resolvedIssues.filter((iss) => !iss.isSubtask && !isDeleted(iss));
     cached.issues = resolvedIssues;
     cached.nativeFilterSig = nativeFilter ? nativeFilter.sig : '';
 

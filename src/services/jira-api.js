@@ -1924,6 +1924,67 @@
   }
 
   /**
+   * 刪除指定 Jira 卡片 (支援 REST API v2 與 v3 自動回退，預設一併刪除子任務)
+   *
+   * @param {string} issueKey - 卡片編號
+   * @param {Object} [options={}] - 選項
+   * @param {boolean} [options.deleteSubtasks=true] - 是否一併刪除子任務
+   * @returns {Promise<{success: boolean, error?: string}>}
+   */
+  async function deleteIssue(issueKey, options = {}) {
+    const key = String(issueKey || '').trim();
+    if (!key) return { success: false, error: '缺少 issueKey' };
+
+    const deleteSubtasks = options.deleteSubtasks !== false;
+    const query = deleteSubtasks ? '?deleteSubtasks=true' : '';
+    const encodedKey = encodeURIComponent(key);
+    const urls = [
+      `${window.location.origin}/rest/api/2/issue/${encodedKey}${query}`,
+      `${window.location.origin}/rest/api/3/issue/${encodedKey}${query}`
+    ];
+
+    let lastError = '卡片刪除失敗';
+    for (let i = 0; i < urls.length; i += 1) {
+      try {
+        const res = await fetch(urls[i], {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: {
+            Accept: 'application/json',
+            'X-Atlassian-Token': 'no-check'
+          }
+        });
+
+        if (res.ok || res.status === 204) {
+          const upperKey = key.toUpperCase();
+          sprintActiveApiCache.forEach((entry) => {
+            if (entry && Array.isArray(entry.data)) {
+              entry.data = entry.data.filter(
+                (iss) => iss && String(iss.key || '').toUpperCase() !== upperKey
+              );
+            }
+          });
+          return { success: true };
+        }
+
+        lastError = await parseJiraErrorMessage(res, `HTTP ${res.status}`);
+
+        // 權限不足或驗證失敗直接回傳，不重複嘗試
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, error: lastError };
+        }
+        if (res.status !== 400 && res.status !== 404 && res.status !== 405 && res.status !== 415) {
+          return { success: false, error: lastError };
+        }
+      } catch (e) {
+        lastError = e && e.message ? e.message : '網路請求失敗';
+      }
+    }
+
+    return { success: false, error: lastError };
+  }
+
+  /**
    * 刪除指定卡片留言
    *
    * @param {string} issueKey - 卡片編號
@@ -2313,6 +2374,7 @@
     createIssueInSprint,
     addIssueComment,
     updateIssueComment,
+    deleteIssue,
     deleteIssueComment,
     addIssueAttachment,
     syncExtensionIcon

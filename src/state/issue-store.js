@@ -39,6 +39,12 @@
    */
   const loadedHistoricalSprints = [];
 
+  /**
+   * 當前頁面瀏覽期間已刪除的卡片編號集合 (避免原生離屏 DOM 再次將已刪除卡片解析回畫面)
+   * @type {Set<string>}
+   */
+  const deletedIssueKeys = new Set();
+
   let cachedClosedSprints = null;
   let cachedBoardId = null;
   let cachedStoryPointsFieldId = null;
@@ -711,17 +717,68 @@
     });
   }
 
+  /**
+   * 檢查指定卡片是否已於當前瀏覽期間刪除
+   *
+   * @param {string} issueKey - 卡片編號
+   * @returns {boolean}
+   */
+  function isIssueDeleted(issueKey) {
+    if (!issueKey) return false;
+    return deletedIssueKeys.has(String(issueKey).toUpperCase());
+  }
+
+  /**
+   * 從所有記憶體快取池移除已刪除之卡片，並記錄至已刪除集合
+   *
+   * @param {string} issueKey - 卡片編號
+   */
+  function removeIssueFromStore(issueKey) {
+    if (!issueKey) return;
+    const key = String(issueKey).toUpperCase();
+    deletedIssueKeys.add(key);
+    issueMetadataMap.delete(key);
+    if (userOverridesMap instanceof Map) {
+      userOverridesMap.delete(key);
+    }
+
+    activeSprintCache.forEach((cached) => {
+      if (!cached) return;
+      if (cached.masterIssuesMap instanceof Map) {
+        cached.masterIssuesMap.delete(key);
+      }
+      if (Array.isArray(cached.issues)) {
+        cached.issues = cached.issues.filter((i) => i && String(i.key || '').toUpperCase() !== key);
+      }
+      if (Array.isArray(cached.rawIssues)) {
+        cached.rawIssues = cached.rawIssues.filter((i) => i && String(i.key || '').toUpperCase() !== key);
+      }
+      if (Array.isArray(cached.allApiIssues)) {
+        cached.allApiIssues = cached.allApiIssues.filter((i) => i && String(i.key || '').toUpperCase() !== key);
+      }
+    });
+
+    loadedHistoricalSprints.forEach((hist) => {
+      if (hist && Array.isArray(hist.issues)) {
+        hist.issues = hist.issues.filter((i) => i && String(i.key || '').toUpperCase() !== key);
+      }
+    });
+  }
+
   BetterJira.IssueStore = {
     issueMetadataMap,
     activeSprintCache,
     loadedHistoricalSprints,
     userOverridesMap,
+    deletedIssueKeys,
     getCachedIssue: (key) => issueMetadataMap.get(String(key || '').toUpperCase()),
     getAllIssues: () => Array.from(issueMetadataMap.values()),
     clearUserOverrides,
     mergeAndCacheIssue,
     normalizeJiraIssue,
     isSubtaskIssue,
+    isIssueDeleted,
+    removeIssueFromStore,
     moveIssueInSprintStore,
     appendHistoricalSprintToState,
     removeHistoricalSprint,

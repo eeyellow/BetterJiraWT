@@ -527,7 +527,8 @@
         : Array.isArray(sprintData.allApiIssues) && sprintData.allApiIssues.length > 0
         ? sprintData.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss))
         : sprintData.issues || [];
-    const allIssues = rawCandidateIssues.filter((iss) => !iss.isSubtask);
+    const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
+    const allIssues = rawCandidateIssues.filter((iss) => !iss.isSubtask && !isDeleted(iss));
 
     // 透過純前端篩選服務多維度過濾卡片
     const visibleIssues = (
