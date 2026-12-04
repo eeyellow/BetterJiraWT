@@ -121,6 +121,7 @@
     backdrop.onclick = () => {
       closeIssueDetailModal(modalPane);
     };
+    return backdrop;
   }
 
   /**
@@ -134,6 +135,21 @@
 
     if (QuickEditPopoverComponent && typeof QuickEditPopoverComponent.close === 'function') {
       QuickEditPopoverComponent.close();
+    }
+
+    if (modalPane && modalPane.classList && modalPane.classList.contains('bjwt-create-issue-modal')) {
+      modalPane.remove();
+      const backdrop = document.getElementById(MODAL_BACKDROP_ID);
+      if (backdrop) backdrop.remove();
+      return;
+    }
+
+    const createModal = document.querySelector('.bjwt-create-issue-modal');
+    if (createModal && !modalPane) {
+      createModal.remove();
+      const backdrop = document.getElementById(MODAL_BACKDROP_ID);
+      if (backdrop) backdrop.remove();
+      return;
     }
 
     const historyModal = document.getElementById(HISTORY_ISSUE_MODAL_ID);
@@ -557,7 +573,7 @@
     `;
 
     document.body.appendChild(modalEl);
-    ensureModalBackdrop(modalEl);
+    const backdrop = ensureModalBackdrop(modalEl);
 
     let currentRawSummary = displaySummary;
     let currentRawDesc = '';
@@ -1757,13 +1773,19 @@
    * @param {Object} [options={}] - 回呼選項 { onCreated, onFallbackNative }
    */
   async function openCreateIssueModal(item = null, options = {}) {
-    const { JiraApiService, TextUtils, IssueStore } = BetterJira;
+    const { Constants, JiraApiService, TextUtils, RuntimeStyles } = BetterJira;
+    const { HISTORY_ISSUE_MODAL_ID } = Constants;
     const { escapeHtml, cleanSprintTitle, isSubtaskTypeName } = TextUtils;
 
-    const existing = document.querySelector('.bjwt-history-issue-modal');
-    if (existing) closeIssueDetailModal(existing);
+    if (RuntimeStyles && typeof RuntimeStyles.ensureRuntimeCriticalStyles === 'function') {
+      RuntimeStyles.ensureRuntimeCriticalStyles();
+    }
 
-    const backdrop = ensureModalBackdrop();
+    const existingCreate = document.querySelector('.bjwt-create-issue-modal');
+    if (existingCreate) closeIssueDetailModal(existingCreate);
+    const existingHistory = document.getElementById(HISTORY_ISSUE_MODAL_ID);
+    if (existingHistory) closeIssueDetailModal(existingHistory);
+
     const sprintTitle = item && item.meta && item.meta.title
       ? cleanSprintTitle(item.meta.title)
       : '';
@@ -1786,13 +1808,13 @@
     modalEl.setAttribute('aria-label', '新增卡片');
 
     modalEl.innerHTML = `
-      <div class="bjwt-history-modal-header">
-        <div class="bjwt-history-modal-title-row">
+      <div class="bjwt-history-issue-modal-header">
+        <div class="bjwt-history-issue-modal-title">
           <span class="bjwt-history-modal-key-badge">✨ 新增卡片</span>
           ${projectKey ? `<span class="bjwt-create-workspace-tag" title="固定建立於目前 Workspace">專案：${escapeHtml(projectKey)}</span>` : ''}
           ${sprintTitle ? `<span class="bjwt-create-sprint-tag" title="建立後自動加入此衝刺">衝刺：${escapeHtml(sprintTitle)}</span>` : ''}
         </div>
-        <div class="bjwt-history-modal-actions">
+        <div class="bjwt-history-issue-modal-actions">
           <button
             type="button"
             class="bjwt-history-modal-close-btn"
@@ -1901,8 +1923,8 @@
       </div>
     `;
 
-    backdrop.style.display = 'flex';
     document.body.appendChild(modalEl);
+    const backdrop = ensureModalBackdrop(modalEl);
 
     const closeBtn = modalEl.querySelector('.bjwt-history-modal-close-btn');
     const cancelBtn = modalEl.querySelector('#bjwt-create-cancel-btn');
@@ -1919,7 +1941,18 @@
     const pointsInput = modalEl.querySelector('#bjwt-create-points-input');
     const dueDateInput = modalEl.querySelector('#bjwt-create-duedate-input');
 
-    const closeThis = () => closeIssueDetailModal(modalEl);
+    const escHandler = (e) => {
+      if (e.key === 'Escape') {
+        closeThis();
+      }
+    };
+    const closeThis = () => {
+      document.removeEventListener('keydown', escHandler);
+      closeIssueDetailModal(modalEl);
+    };
+    if (backdrop) {
+      backdrop.onclick = closeThis;
+    }
     if (closeBtn) closeBtn.addEventListener('click', closeThis);
     if (cancelBtn) cancelBtn.addEventListener('click', closeThis);
     if (fallbackBtn) {
@@ -1929,12 +1962,6 @@
       });
     }
 
-    const escHandler = (e) => {
-      if (e.key === 'Escape') {
-        document.removeEventListener('keydown', escHandler);
-        closeThis();
-      }
-    };
     document.addEventListener('keydown', escHandler);
 
     if (summaryInput && typeof summaryInput.focus === 'function') {
