@@ -4436,29 +4436,33 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 檢視模式點擊右上角「在新分頁開啟」時同時觸發關閉按鈕檢查通過！');
   }
 
-  console.log('--- 測試 40: 自製新增卡片 Modal (移除 Workspace 選單、改為 Epic 與卡片類型) 與 API 整合檢查 ---');
+  console.log('--- 測試 40: Jira 原生新增卡片視窗增強 (固定 Workspace + 支援 Epic 選取與自動關聯) 檢查 ---');
   {
-    const { JiraApiService, IssueModalComponent } = BetterJira;
+    const { JiraApiService, ActiveSprintView } = BetterJira;
     assert.strictEqual(typeof JiraApiService.fetchProjectEpics, 'function', 'JiraApiService.fetchProjectEpics 應為函式');
-    assert.strictEqual(typeof IssueModalComponent.openCreateIssueModal, 'function', 'IssueModalComponent.openCreateIssueModal 應為函式');
+    assert.strictEqual(typeof ActiveSprintView.lockWorkspaceFieldInModal, 'function', 'ActiveSprintView.lockWorkspaceFieldInModal 應為函式');
+    assert.strictEqual(typeof ActiveSprintView.injectEpicSelectorInModal, 'function', 'ActiveSprintView.injectEpicSelectorInModal 應為函式');
+    assert.strictEqual(typeof ActiveSprintView.enhanceNativeCreateModal, 'function', 'ActiveSprintView.enhanceNativeCreateModal 應為函式');
 
-    // 1. 測試 createIssueInSprint 帶入 Epic (parentKey)、卡片類型、說明、優先度、指派人、到期日
-    let capturedCreatePayload = null;
+    // 1. 測試 fetchProjectEpics 與 createIssueInSprint / handleNewlyCreatedIssue 帶入 Epic 關聯
     let capturedMovedSprintId = null;
+    let capturedLinkedParentKey = null;
     const prevFetch = global.fetch;
     global.fetch = async (url, opts = {}) => {
       const u = String(url);
-      if (u.includes('/rest/api/2/issue') && opts.method === 'POST') {
-        capturedCreatePayload = JSON.parse(opts.body);
-        return {
-          ok: true,
-          status: 201,
-          json: async () => ({ id: '9901', key: 'WMC-9901' })
-        };
-      }
       if (u.includes('/rest/agile/1.0/sprint/555/issue') && opts.method === 'POST') {
         capturedMovedSprintId = '555';
         return { ok: true, status: 204, json: async () => ({}) };
+      }
+      if (u.includes('/rest/api/2/issue/WMC-9902') && opts.method === 'PUT') {
+        const body = JSON.parse(opts.body);
+        if (body && body.fields && body.fields.parent) {
+          capturedLinkedParentKey = body.fields.parent.key;
+        }
+        return { ok: true, status: 204, json: async () => ({}) };
+      }
+      if (u.includes('/rest/api/2/issue/WMC-10')) {
+        return { ok: true, status: 200, json: async () => ({ key: 'WMC-10', fields: { summary: '核心重構 Epic' } }) };
       }
       if (u.includes('/rest/agile/1.0/board/') && u.includes('/epic')) {
         return {
@@ -4475,69 +4479,88 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
       return { ok: false, status: 404, json: async () => ({}) };
     };
 
-    const epics = await JiraApiService.fetchProjectEpics('WMC');
-    assert(epics.some((e) => e.key === 'WMC-10' && e.summary === '核心重構 Epic'), 'fetchProjectEpics 應回傳 Epic 清單');
-    const filteredEpics = await JiraApiService.fetchProjectEpics('WMC', '效能');
-    assert.strictEqual(filteredEpics.length, 1, 'fetchProjectEpics 應支援關鍵字過濾');
-    assert.strictEqual(filteredEpics[0].key, 'WMC-20');
-
-    const createRes = await JiraApiService.createIssueInSprint({
-      summary: '測試建立帶 Epic 的卡片',
-      sprintId: '555',
-      projectKey: 'WMC',
-      issueTypeName: 'Story',
-      parentKey: 'WMC-10',
-      description: '詳細說明內容',
-      priorityName: 'High',
-      assigneeAccountId: 'acc-123',
-      dueDate: '2026-12-31'
-    });
-    assert.strictEqual(createRes.success, true, 'createIssueInSprint 應回傳成功');
-    assert.strictEqual(createRes.key, 'WMC-9901');
-    assert.strictEqual(capturedCreatePayload.fields.project.key, 'WMC', '應固定使用當前 projectKey');
-    assert.strictEqual(capturedCreatePayload.fields.parent.key, 'WMC-10', '應帶入所選 Epic (parent.key)');
-    assert.strictEqual(capturedCreatePayload.fields.issuetype.name, 'Story', '應帶入所選卡片類型');
-    assert.strictEqual(capturedCreatePayload.fields.priority.name, 'High', '應帶入所選優先度');
-    assert.strictEqual(capturedCreatePayload.fields.assignee.accountId, 'acc-123', '應帶入所選指派人員');
-    assert.strictEqual(capturedCreatePayload.fields.duedate, '2026-12-31', '應帶入到期日');
-    assert.strictEqual(capturedMovedSprintId, '555', '建立後應自動移入指定衝刺');
-
-    global.fetch = prevFetch;
-
-    // 2. 實際呼叫 openCreateIssueModal 驗證開啟、Backdrop 綁定與關閉流程（避免 undefined.style 例外）
     const prevGetElById = global.document.getElementById;
     const prevQuerySel = global.document.querySelector;
     global.document.getElementById = (id) => global.document.body.querySelector(`#${id}`);
     global.document.querySelector = (sel) => global.document.body.querySelector(sel);
+
     try {
-      await IssueModalComponent.openCreateIssueModal({
+      const epics = await JiraApiService.fetchProjectEpics('WMC');
+      assert(epics.some((e) => e.key === 'WMC-10' && e.summary === '核心重構 Epic'), 'fetchProjectEpics 應回傳 Epic 清單');
+      const filteredEpics = await JiraApiService.fetchProjectEpics('WMC', '效能');
+      assert.strictEqual(filteredEpics.length, 1, 'fetchProjectEpics 應支援關鍵字過濾');
+      assert.strictEqual(filteredEpics[0].key, 'WMC-20');
+
+      // 2. 模擬 Jira 原生建立視窗：驗證 Workspace 鎖定、不誤鎖卡片類型、並注入 Epic 選取器
+      const nativeModal = document.createElement('div');
+      nativeModal.setAttribute('role', 'dialog');
+      nativeModal.setAttribute('data-testid', 'issue-create.ui.modal.modal-wrapper.modal');
+      nativeModal.innerHTML = `
+        <form data-testid="issue-create.ui.modal.create-form">
+          <div data-testid="issue-create.ui.modal.create-form.project-picker.container">
+            <label>Workspace *</label>
+            <input type="text" role="combobox" value="WMC" />
+          </div>
+          <div data-testid="issue-create.ui.modal.create-form.type-picker.container">
+            <label>Work type *</label>
+            <input type="text" role="combobox" value="Story" />
+          </div>
+          <div class="summary-block">
+            <label>Summary *</label>
+            <input name="summary" type="text" />
+          </div>
+        </form>
+      `;
+      document.body.appendChild(nativeModal);
+
+      const locked = ActiveSprintView.lockWorkspaceFieldInModal(nativeModal);
+      assert.strictEqual(locked, true, 'lockWorkspaceFieldInModal 應成功找到並鎖定 Workspace 欄位');
+
+      const wsContainer = nativeModal.querySelector('[data-testid="issue-create.ui.modal.create-form.project-picker.container"]');
+      const typeContainer = nativeModal.querySelector('[data-testid="issue-create.ui.modal.create-form.type-picker.container"]');
+      assert.strictEqual(wsContainer.getAttribute('data-bjwt-workspace-locked'), 'true', 'Workspace 容器應標記為已鎖定');
+      assert.strictEqual(typeContainer.getAttribute('data-bjwt-workspace-locked'), null, '不應誤鎖卡片類型 (Work type) 欄位');
+      assert(wsContainer.querySelector('.bjwt-native-workspace-lock-badge') !== null, '應顯示 🔒 已固定 標記');
+      assert.strictEqual(wsContainer.querySelector('input').getAttribute('tabindex'), '-1', '鎖定欄位輸入應停用鍵盤焦點');
+
+      const injected = ActiveSprintView.injectEpicSelectorInModal(nativeModal, {
         meta: { title: 'Sprint 40', sprintId: '555', key: 'WMC-100' }
       });
-      const openedModal = document.body.querySelector('.bjwt-create-issue-modal');
-      const openedBackdrop = document.body.querySelector(`#${BetterJira.Constants.MODAL_BACKDROP_ID}`);
-      assert(openedModal !== null, 'openCreateIssueModal 應將 .bjwt-create-issue-modal 掛載至 DOM');
-      assert(openedBackdrop !== null, 'openCreateIssueModal 應建立並掛載 backdrop');
-      assert.strictEqual(typeof openedBackdrop.onclick, 'function', 'backdrop 應綁定點擊關閉事件');
+      assert.strictEqual(injected, true, 'injectEpicSelectorInModal 應成功注入 Epic 選取器');
 
-      // 點擊 backdrop 應能關閉新增卡片 Modal 與 backdrop
-      openedBackdrop.onclick();
-      assert.strictEqual(document.body.querySelector('.bjwt-create-issue-modal'), null, '點擊 backdrop 後應移除新增卡片 Modal');
-      assert.strictEqual(document.body.querySelector(`#${BetterJira.Constants.MODAL_BACKDROP_ID}`), null, '點擊 backdrop 後應移除 backdrop');
+      // 等待非同步 fetchProjectEpics 填入選單
+      await new Promise((r) => setTimeout(r, 30));
+
+      const epicField = nativeModal.querySelector('#bjwt-native-epic-field');
+      const epicSelect = nativeModal.querySelector('#bjwt-native-epic-select');
+      assert(epicField !== null, '原生視窗應包含 #bjwt-native-epic-field');
+      assert(epicSelect !== null, '原生視窗應包含 #bjwt-native-epic-select');
+      assert(epicSelect.innerHTML.includes('WMC-10') && epicSelect.innerHTML.includes('WMC-20'), 'Epic 下拉應載入專案 Epic 清單');
+
+      // 3. 模擬選擇 Epic 後卡片建立完成，應自動移入當前衝刺並關聯該 Epic
+      epicSelect.value = 'WMC-10';
+      await ActiveSprintView.handleNewlyCreatedIssue('WMC-9902', {
+        item: { meta: { title: 'Sprint 40', sprintId: '555', key: 'WMC-100' } },
+        sprintId: '555',
+        sprintTitle: 'Sprint 40',
+        selectedEpicKey: 'WMC-10'
+      });
+      assert.strictEqual(capturedMovedSprintId, '555', '建立後應自動移入當前衝刺');
+      assert.strictEqual(capturedLinkedParentKey, 'WMC-10', '建立後應自動關聯在原生視窗所選之 Epic');
+
+      nativeModal.remove();
     } finally {
+      global.fetch = prevFetch;
       global.document.getElementById = prevGetElById;
       global.document.querySelector = prevQuerySel;
     }
 
-    // 3. 驗證 Modal 結構與 active-sprint-view 串接
-    const issueModalSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/issue-modal.js'), 'utf8');
+    // 4. 驗證 active-sprint-view 改回呼叫 Jira 原生視窗 (triggerCreateIssue)
     const activeViewSrc = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/active-sprint-view.js'), 'utf8');
-    assert(issueModalSrc.includes('bjwt-create-top-grid'), '新增卡片 Modal 應包含頂部兩欄配置');
-    assert(issueModalSrc.includes('Epic (大型工作)') && issueModalSrc.includes('bjwt-create-epic-select'), '左側應為 Epic (大型工作) 選單');
-    assert(issueModalSrc.includes('卡片類型') && issueModalSrc.includes('bjwt-create-issuetype-select'), '右側應為卡片類型選單');
-    assert(!issueModalSrc.includes('bjwt-create-workspace-select'), '不應提供 Workspace 選擇下拉選單');
-    assert(activeViewSrc.includes('openCreateIssueModal'), '右側欄新增卡片按鈕應呼叫 openCreateIssueModal');
+    assert(!activeViewSrc.includes('openCreateIssueModal'), '新增卡片按鈕不應再呼叫客製化 openCreateIssueModal');
+    assert(activeViewSrc.includes('enhanceNativeCreateModal'), 'triggerCreateIssue 應增強 Jira 原生建立視窗');
 
-    console.log('✓ 自製新增卡片 Modal 與 API 整合檢查通過！');
+    console.log('✓ Jira 原生新增卡片視窗增強（固定 Workspace + Epic 選取）檢查通過！');
   }
 
   console.log('============================================');

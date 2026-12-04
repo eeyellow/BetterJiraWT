@@ -85,12 +85,13 @@
   let creationObserverAttached = false;
 
   /**
-   * 顯示卡片已成功加入當前衝刺的浮動提示
+   * 顯示卡片已成功加入當前衝刺（及關聯 Epic）的浮動提示
    *
    * @param {string} issueKey - 卡片編號
    * @param {string} sprintTitle - 衝刺標題
+   * @param {string} [epicKey=''] - 關聯之 Epic 編號
    */
-  function showSprintCreationToast(issueKey, sprintTitle) {
+  function showSprintCreationToast(issueKey, sprintTitle, epicKey = '') {
     if (typeof document === 'undefined' || !document.body) return;
     const existing = document.querySelector('.bjwt-sprint-create-toast');
     if (existing) existing.remove();
@@ -100,9 +101,15 @@
     const cleanTitle = (BetterJira.TextUtils && typeof BetterJira.TextUtils.cleanSprintTitle === 'function')
       ? BetterJira.TextUtils.cleanSprintTitle(sprintTitle || '')
       : (sprintTitle || '');
+    const escapeHtml =
+      (BetterJira.TextUtils && typeof BetterJira.TextUtils.escapeHtml === 'function')
+        ? BetterJira.TextUtils.escapeHtml
+        : (s) => String(s || '');
+    const epicSuffix = epicKey ? `（Epic：<strong>${escapeHtml(epicKey)}</strong>）` : '';
+    const sprintPart = cleanTitle ? `已建立於衝刺 <strong>「${escapeHtml(cleanTitle)}」</strong>` : '已建立';
     toast.innerHTML = `
       <span class="bjwt-toast-icon">✨</span>
-      <span>新卡片 <strong>${issueKey}</strong> 已建立於衝刺 <strong>「${cleanTitle}」</strong>！</span>
+      <span>新卡片 <strong>${escapeHtml(issueKey)}</strong> ${sprintPart}${epicSuffix}！</span>
     `;
     document.body.appendChild(toast);
 
@@ -113,36 +120,62 @@
   }
 
   /**
-   * 處理新建立的卡片：若未被指派至當前衝刺 (跑到 Backlog)，立即自動移動至當前衝刺
+   * 處理新建立的卡片：自動移入當前衝刺，並依使用者在原生視窗選取之 Epic 進行關聯
    *
    * @param {string} issueKey - 剛建立的卡片 Key
    * @param {Object} tracker - 追蹤器物件
    */
   async function handleNewlyCreatedIssue(issueKey, tracker) {
-    if (!issueKey || !tracker || !tracker.item) return;
+    if (!issueKey || !tracker) return;
     const { JiraApiService, LayoutManager } = BetterJira;
-    if (!JiraApiService || typeof JiraApiService.moveIssuesToSprint !== 'function') return;
+    if (!JiraApiService) return;
 
     let sprintId = tracker.sprintId;
-    if (!sprintId && typeof JiraApiService.resolveSprintId === 'function') {
+    if (!sprintId && tracker.item && typeof JiraApiService.resolveSprintId === 'function') {
       sprintId = await JiraApiService.resolveSprintId(tracker.item);
       if (sprintId) tracker.sprintId = sprintId;
     }
-    if (!sprintId) return;
 
-    try {
-      const moved = await JiraApiService.moveIssuesToSprint(sprintId, [issueKey]);
-      if (moved) {
-        showSprintCreationToast(issueKey, tracker.sprintTitle);
-        if (typeof syncActiveSprintIssuesFromApi === 'function') {
-          await syncActiveSprintIssuesFromApi(tracker.item, true);
-        }
-        if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
-          LayoutManager.scheduleLayoutRefresh();
-        }
+    // 優先讀取原生視窗中仍存在的 Epic 選單值，否則取 tracker 紀錄值
+    let selectedEpicKey = (tracker.selectedEpicKey || '').trim();
+    if (typeof document !== 'undefined') {
+      const liveEpicSelect = document.getElementById('bjwt-native-epic-select');
+      if (liveEpicSelect && typeof liveEpicSelect.value === 'string') {
+        selectedEpicKey = liveEpicSelect.value.trim();
+        tracker.selectedEpicKey = selectedEpicKey;
       }
-    } catch (err) {
-      console.warn('[BetterJiraWT] Auto move issue to sprint error:', err);
+    }
+
+    let moved = false;
+    let linkedEpicKey = '';
+
+    if (sprintId && typeof JiraApiService.moveIssuesToSprint === 'function') {
+      try {
+        moved = await JiraApiService.moveIssuesToSprint(sprintId, [issueKey]);
+      } catch (err) {
+        console.warn('[BetterJiraWT] Auto move issue to sprint error:', err);
+      }
+    }
+
+    if (selectedEpicKey && typeof JiraApiService.updateIssueParent === 'function') {
+      try {
+        const epicRes = await JiraApiService.updateIssueParent(issueKey, selectedEpicKey);
+        if (epicRes && epicRes.success) {
+          linkedEpicKey = selectedEpicKey;
+        }
+      } catch (err) {
+        console.warn('[BetterJiraWT] Auto link issue to epic error:', err);
+      }
+    }
+
+    if (moved || linkedEpicKey) {
+      showSprintCreationToast(issueKey, tracker.sprintTitle, linkedEpicKey);
+      if (tracker.item && typeof syncActiveSprintIssuesFromApi === 'function') {
+        await syncActiveSprintIssuesFromApi(tracker.item, true);
+      }
+      if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
+        LayoutManager.scheduleLayoutRefresh();
+      }
     }
   }
 
@@ -217,24 +250,26 @@
   /**
    * 啟動針對當前衝刺建立卡片的狀態追蹤
    *
-   * @param {Object} item - 衝刺結構物件
+   * @param {Object|null} [item=null] - 衝刺結構物件
    */
-  function startSprintCreationTracking(item) {
-    if (!item || !item.meta) return;
+  function startSprintCreationTracking(item = null) {
     const { cleanSprintTitle } = BetterJira.TextUtils || {};
-    const sprintTitle = (cleanSprintTitle ? cleanSprintTitle(item.meta.title) : item.meta.title) || '';
+    const sprintTitle = item && item.meta
+      ? ((cleanSprintTitle ? cleanSprintTitle(item.meta.title) : item.meta.title) || '')
+      : '';
 
     activeCreationTracker = {
-      item,
-      sprintId: item.meta.sprintId || null,
+      item: item || null,
+      sprintId: (item && item.meta && item.meta.sprintId) || null,
       sprintTitle,
-      rawTitle: item.meta.rawTitle || '',
+      rawTitle: (item && item.meta && item.meta.rawTitle) || '',
+      selectedEpicKey: '',
       startTime: Date.now(),
       processedKeys: new Set()
     };
 
     // 若 sprintId 尚未解析，背景非同步比對解析
-    if (!activeCreationTracker.sprintId && BetterJira.JiraApiService && typeof BetterJira.JiraApiService.resolveSprintId === 'function') {
+    if (item && !activeCreationTracker.sprintId && BetterJira.JiraApiService && typeof BetterJira.JiraApiService.resolveSprintId === 'function') {
       BetterJira.JiraApiService.resolveSprintId(item).then((id) => {
         if (id && activeCreationTracker) {
           activeCreationTracker.sprintId = id;
@@ -245,36 +280,406 @@
     ensureCreationObserver();
   }
 
+  let activeCreateModalObserver = null;
+  let activeCreateModalPollTimer = null;
+
   /**
-   * 當 Jira 原生建立對話框跳出時，嘗試自動選取當前衝刺
+   * 尋找 Jira 原生「建立問題 / Create Issue」對話框（排除 BetterJira 自建 Modal）
+   *
+   * @returns {Element|null} 原生建立對話框節點
+   */
+  function findNativeCreateModal() {
+    if (typeof document === 'undefined') return null;
+    const isBjwtModal = (el) => {
+      if (!el) return true;
+      const id = String(el.id || '');
+      const cls = typeof el.className === 'string' ? el.className : '';
+      return id.startsWith('bjwt-') || /\bbjwt-/.test(cls);
+    };
+
+    const prioritySelectors = [
+      '[data-testid="issue-create.ui.modal.modal-wrapper.modal"]',
+      '[data-testid*="issue-create"][role="dialog"]',
+      '#create-issue-dialog',
+      '.jira-dialog[id*="create"]'
+    ];
+    for (const sel of prioritySelectors) {
+      const el = document.querySelector(sel);
+      if (el && !isBjwtModal(el)) return el;
+    }
+
+    const dialogs = Array.from(document.querySelectorAll('[role="dialog"], .jira-dialog'));
+    for (const dlg of dialogs) {
+      if (isBjwtModal(dlg)) continue;
+      const hasCreateForm = Boolean(
+        dlg.querySelector(
+          '[data-testid*="issue-create"], [data-testid*="project-picker"], [data-testid*="space-picker"], [data-testid*="workspace-picker"], #project-field, #project-single-select, select[name="pid"], input[name="summary"], #summary'
+        )
+      );
+      if (hasCreateForm) return dlg;
+    }
+    return null;
+  }
+
+  /**
+   * 在 Jira 原生建立視窗中固定 Workspace / Project 欄位，避免使用者誤切工作區
+   * 保留原生表單值與 React 狀態，僅鎖定互動並加上「已固定」標示
+   *
+   * @param {Element} modal - Jira 原生建立視窗節點
+   * @returns {boolean} 是否成功找到並固定 Workspace 欄位
+   */
+  function lockWorkspaceFieldInModal(modal) {
+    if (!modal) return false;
+
+    const findWorkspaceContainer = () => {
+      const explicitSelectors = [
+        '[data-testid="issue-create.ui.modal.create-form.project-picker.container"]',
+        '[data-testid="issue-create.ui.modal.create-form.space-picker.container"]',
+        '[data-testid="issue-create.ui.modal.create-form.workspace-picker.container"]',
+        '[data-testid*="project-picker.container"]',
+        '[data-testid*="space-picker.container"]',
+        '[data-testid*="workspace-picker.container"]',
+        '[data-testid*="project-picker"]',
+        '[data-testid*="space-picker"]',
+        '[data-testid*="workspace-picker"]',
+        '[data-testid*="field-project"]',
+        '#project-single-select',
+        '#project-field',
+        'select[name="pid"]'
+      ];
+      for (const sel of explicitSelectors) {
+        const el = modal.querySelector(sel);
+        if (!el) continue;
+        const fieldGroup = el.closest ? el.closest('.field-group') : null;
+        if (fieldGroup && modal.contains(fieldGroup) && !fieldGroup.querySelector('#issuetype-single-select, [data-testid*="type-picker"]')) {
+          return fieldGroup;
+        }
+        return el;
+      }
+
+      // 依 Label 文字比對（支援 Jira Cloud 的 Space / Workspace / 空間 / 專案）
+      const labels = Array.from(modal.querySelectorAll('label, [data-testid*="label"]'));
+      const workspaceLabel = labels.find((lbl) => {
+        const txt = (lbl.textContent || '').replace(/\*/g, '').replace(/🔒.*$/, '').trim();
+        return /^(專案|project|workspace|工作區|空間|space)$/i.test(txt);
+      });
+      if (workspaceLabel) {
+        let cur = workspaceLabel.parentElement;
+        while (cur && cur !== modal) {
+          const hasControl = Boolean(cur.querySelector('input, select, [role="combobox"], [class*="control"]'));
+          const allLabels = cur.querySelectorAll('label');
+          if (hasControl && allLabels.length <= 1) {
+            return cur;
+          }
+          if (allLabels.length > 1) break;
+          cur = cur.parentElement;
+        }
+        return workspaceLabel.parentElement || null;
+      }
+
+      return null;
+    };
+
+    const container = findWorkspaceContainer();
+    if (!container) return false;
+
+    container.setAttribute('data-bjwt-workspace-locked', 'true');
+    container.setAttribute('title', 'Workspace 已固定為目前專案');
+
+    // 停用內部焦點與鍵盤開啟下拉，但不設 disabled 以免影響原生表單送出
+    const interactiveEls = container.querySelectorAll('input, select, button, [role="combobox"]');
+    interactiveEls.forEach((el) => {
+      el.setAttribute('tabindex', '-1');
+      el.setAttribute('aria-disabled', 'true');
+    });
+
+    if (container.getAttribute('data-bjwt-lock-bound') !== 'true') {
+      container.setAttribute('data-bjwt-lock-bound', 'true');
+      const blockEvent = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === 'function') {
+          e.stopImmediatePropagation();
+        }
+      };
+      container.addEventListener('mousedown', blockEvent, true);
+      container.addEventListener('click', blockEvent, true);
+      container.addEventListener('keydown', blockEvent, true);
+    }
+
+    if (!container.querySelector('.bjwt-native-workspace-lock-badge')) {
+      const badge = document.createElement('span');
+      badge.className = 'bjwt-native-workspace-lock-badge';
+      badge.textContent = '🔒 已固定';
+      const labelEl = container.querySelector('label');
+      if (labelEl) {
+        labelEl.appendChild(badge);
+      } else {
+        container.insertBefore(badge, container.firstChild);
+      }
+    }
+
+    return true;
+  }
+
+  /**
+   * 若原生表單內含原生 <select> 的 Epic / Parent 欄位，同步選取值（不強搶焦點）
+   *
+   * @param {Element} modal - Jira 原生建立視窗節點
+   * @param {string} epicKey - 所選 Epic 編號
+   */
+  function attemptSyncNativeEpicSelect(modal, epicKey) {
+    if (!modal) return;
+    const selects = Array.from(modal.querySelectorAll('select'));
+    const nativeEpicSelect = selects.find((s) => {
+      if (s.id === 'bjwt-native-epic-select') return false;
+      const name = (s.getAttribute('name') || '').toLowerCase();
+      const id = (s.getAttribute('id') || '').toLowerCase();
+      return name.includes('epic') || id.includes('epic') || name === 'parent' || id.includes('parent');
+    });
+    if (!nativeEpicSelect || !nativeEpicSelect.options) return;
+
+    const targetOpt = Array.from(nativeEpicSelect.options).find((o) => {
+      if (!epicKey) return o.value === '';
+      return String(o.value).toUpperCase() === epicKey.toUpperCase() || (o.textContent || '').toUpperCase().includes(epicKey.toUpperCase());
+    });
+    if (targetOpt) {
+      nativeEpicSelect.value = targetOpt.value;
+      nativeEpicSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }
+
+  /**
+   * 於 Jira 原生建立視窗上方注入「Epic (大型工作)」選取器（支援即時關鍵字過濾）
+   * 建立完成後會自動將卡片關聯至所選 Epic
+   *
+   * @param {Element} modal - Jira 原生建立視窗節點
+   * @param {Object|null} [item=null] - 衝刺結構物件
+   * @returns {boolean} 是否成功注入或已存在
+   */
+  function injectEpicSelectorInModal(modal, item = null) {
+    if (!modal || typeof document === 'undefined') return false;
+    const existing = modal.querySelector('#bjwt-native-epic-field');
+    if (existing) return true;
+
+    const { JiraApiService, TextUtils } = BetterJira;
+    const escapeHtml =
+      (TextUtils && typeof TextUtils.escapeHtml === 'function')
+        ? TextUtils.escapeHtml
+        : (s) => String(s || '');
+
+    const fieldEl = document.createElement('div');
+    fieldEl.id = 'bjwt-native-epic-field';
+    fieldEl.className = 'bjwt-native-epic-field';
+    fieldEl.innerHTML = `
+      <div class="bjwt-native-epic-header">
+        <label class="bjwt-native-epic-label" for="bjwt-native-epic-select">Epic (大型工作)</label>
+        <span class="bjwt-native-epic-hint">選取後建立卡片時將自動關聯</span>
+      </div>
+      <div class="bjwt-native-epic-controls">
+        <input
+          type="text"
+          id="bjwt-native-epic-filter"
+          class="bjwt-native-epic-filter"
+          placeholder="搜尋 Epic 編號或名稱..."
+          autocomplete="off"
+        />
+        <select id="bjwt-native-epic-select" class="bjwt-native-epic-select">
+          <option value="">(無 Epic / 載入中...)</option>
+        </select>
+      </div>
+    `;
+
+    // 決定插入位置：優先放在 Summary 欄位之前（緊接在 Workspace / 卡片類型下方）
+    const formEl = modal.querySelector('form, [data-testid*="create-form"], .form-body');
+    const summaryInput = modal.querySelector(
+      'input[name="summary"], #summary, [data-testid*="summary-field"] input, [data-testid*="summary"] input'
+    );
+    let inserted = false;
+
+    if (summaryInput && formEl) {
+      let summaryBlock = summaryInput;
+      while (summaryBlock && summaryBlock.parentElement && summaryBlock.parentElement !== formEl) {
+        summaryBlock = summaryBlock.parentElement;
+      }
+      if (summaryBlock && summaryBlock.parentElement === formEl) {
+        formEl.insertBefore(fieldEl, summaryBlock);
+        inserted = true;
+      }
+    }
+
+    if (!inserted && formEl) {
+      formEl.insertBefore(fieldEl, formEl.firstChild);
+      inserted = true;
+    }
+
+    if (!inserted) {
+      modal.appendChild(fieldEl);
+    }
+
+    const filterInput = fieldEl.querySelector('#bjwt-native-epic-filter');
+    const epicSelect = fieldEl.querySelector('#bjwt-native-epic-select');
+    let allEpics = [];
+
+    const renderOptions = (keyword = '') => {
+      if (!epicSelect) return;
+      const prevVal = epicSelect.value || (activeCreationTracker && activeCreationTracker.selectedEpicKey) || '';
+      const kw = String(keyword || '').trim().toLowerCase();
+      const filtered = kw
+        ? allEpics.filter((ep) => ep.key.toLowerCase().includes(kw) || (ep.summary || '').toLowerCase().includes(kw))
+        : allEpics;
+      const opts = ['<option value="">(無 Epic)</option>'];
+      filtered.forEach((ep) => {
+        const label = ep.summary ? `${ep.key} - ${ep.summary}` : ep.key;
+        opts.push(`<option value="${escapeHtml(ep.key)}">${escapeHtml(label)}</option>`);
+      });
+      epicSelect.innerHTML = opts.join('');
+      if (prevVal && filtered.some((ep) => ep.key === prevVal)) {
+        epicSelect.value = prevVal;
+      }
+    };
+
+    if (filterInput) {
+      filterInput.addEventListener('input', () => {
+        renderOptions(filterInput.value);
+      });
+    }
+
+    if (epicSelect) {
+      epicSelect.addEventListener('change', () => {
+        const chosen = (epicSelect.value || '').trim();
+        if (activeCreationTracker) {
+          activeCreationTracker.selectedEpicKey = chosen;
+        }
+        attemptSyncNativeEpicSelect(modal, chosen);
+      });
+    }
+
+    // 非同步載入目前 Workspace 專案之 Epic 清單
+    (async () => {
+      if (!JiraApiService || typeof JiraApiService.fetchProjectEpics !== 'function') {
+        renderOptions();
+        return;
+      }
+      let projectKey = '';
+      if (typeof JiraApiService.detectJiraContext === 'function') {
+        const ctx = await JiraApiService.detectJiraContext().catch(() => ({ projectKey: '' }));
+        projectKey = (ctx && ctx.projectKey) || '';
+      }
+      if (!projectKey && item && item.meta && item.meta.key) {
+        const m = String(item.meta.key).match(/^([A-Z][A-Z0-9_]*)/);
+        if (m) projectKey = m[1];
+      }
+      try {
+        const list = await JiraApiService.fetchProjectEpics(projectKey);
+        if (!fieldEl.isConnected && !modal.contains(fieldEl)) return;
+        allEpics = Array.isArray(list) ? list : [];
+        renderOptions(filterInput ? filterInput.value : '');
+      } catch {
+        if (fieldEl.isConnected || modal.contains(fieldEl)) {
+          renderOptions();
+        }
+      }
+    })();
+
+    return true;
+  }
+
+  /**
+   * 當 Jira 原生建立對話框跳出時，自動固定 Workspace、注入 Epic 選取器並選取當前衝刺
+   *
+   * @param {Object|null} [item=null] - 衝刺結構物件
+   */
+  function enhanceNativeCreateModal(item = null) {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    if (
+      typeof document.createElement === 'function' &&
+      BetterJira.RuntimeStyles &&
+      typeof BetterJira.RuntimeStyles.ensureRuntimeCriticalStyles === 'function'
+    ) {
+      BetterJira.RuntimeStyles.ensureRuntimeCriticalStyles();
+    }
+
+    const { cleanSprintTitle } = BetterJira.TextUtils || {};
+    const sprintTitle = item && item.meta
+      ? ((cleanSprintTitle ? cleanSprintTitle(item.meta.title) : item.meta.title) || '')
+      : '';
+    const sprintId = (item && item.meta && item.meta.sprintId) || '';
+
+    if (activeCreateModalPollTimer) {
+      clearInterval(activeCreateModalPollTimer);
+      activeCreateModalPollTimer = null;
+    }
+
+    if (activeCreateModalObserver) {
+      try {
+        activeCreateModalObserver.disconnect();
+      } catch {
+        // ignore
+      }
+      activeCreateModalObserver = null;
+    }
+
+    let attempts = 0;
+    const maxAttempts = 20;
+    let sprintFilled = !item;
+
+    const applyEnhancements = (modal) => {
+      lockWorkspaceFieldInModal(modal);
+      injectEpicSelectorInModal(modal, item);
+      if (!sprintFilled && item) {
+        sprintFilled = attemptFillSprintField(modal, sprintTitle, sprintId);
+      }
+    };
+
+    activeCreateModalPollTimer = setInterval(() => {
+      attempts++;
+      if (attempts > maxAttempts) {
+        clearInterval(activeCreateModalPollTimer);
+        activeCreateModalPollTimer = null;
+        return;
+      }
+
+      const modal = findNativeCreateModal();
+      if (!modal) return;
+
+      clearInterval(activeCreateModalPollTimer);
+      activeCreateModalPollTimer = null;
+      applyEnhancements(modal);
+
+      // 監聽原生 Modal 內部重新渲染（例如切換卡片類型時），維持 Workspace 鎖定與 Epic 選取器
+      try {
+        let recheckScheduled = false;
+        const obs = new MutationObserver(() => {
+          if (!modal.isConnected) {
+            obs.disconnect();
+            if (activeCreateModalObserver === obs) activeCreateModalObserver = null;
+            return;
+          }
+          if (recheckScheduled) return;
+          recheckScheduled = true;
+          setTimeout(() => {
+            recheckScheduled = false;
+            if (modal.isConnected) {
+              applyEnhancements(modal);
+            }
+          }, 80);
+        });
+        obs.observe(modal, { childList: true, subtree: true });
+        activeCreateModalObserver = obs;
+      } catch {
+        // ignore
+      }
+    }, 250);
+  }
+
+  /**
+   * 向下相容別名：呼叫 enhanceNativeCreateModal
    *
    * @param {Object} item - 衝刺結構物件
    */
   function autoFillSprintInModal(item) {
-    if (!item || !item.meta || typeof document === 'undefined') return;
-    const { cleanSprintTitle } = BetterJira.TextUtils || {};
-    const sprintTitle = (cleanSprintTitle ? cleanSprintTitle(item.meta.title) : item.meta.title) || '';
-    const sprintId = item.meta.sprintId || '';
-
-    let attempts = 0;
-    const maxAttempts = 15;
-    const timer = setInterval(() => {
-      attempts++;
-      if (attempts > maxAttempts) {
-        clearInterval(timer);
-        return;
-      }
-
-      const modal = document.querySelector(
-        '[data-testid="issue-create.ui.modal.modal-wrapper.modal"], [data-testid*="issue-create"], [role="dialog"], #create-issue-dialog, .jira-dialog'
-      );
-      if (!modal) return;
-
-      const success = attemptFillSprintField(modal, sprintTitle, sprintId);
-      if (success) {
-        clearInterval(timer);
-      }
-    }, 250);
+    enhanceNativeCreateModal(item);
   }
 
   /**
@@ -352,9 +757,7 @@
    * @returns {boolean} 是否成功觸發按鈕或分發快捷鍵
    */
   function triggerCreateIssue(item = null) {
-    if (item) {
-      startSprintCreationTracking(item);
-    }
+    startSprintCreationTracking(item);
 
     // 1. 優先尋找 Jira 頂部導航列之全域「建立 / Create」按鈕
     const globalCreateSelectors = [
@@ -432,8 +835,8 @@
       }
     }
 
-    if (item && triggered) {
-      autoFillSprintInModal(item);
+    if (triggered) {
+      enhanceNativeCreateModal(item);
     }
 
     return triggered;
@@ -697,28 +1100,13 @@
       });
     }
 
-    // 綁定新增卡片按鈕 (頂部 Banner 控制列按鈕)
+    // 綁定新增卡片按鈕 (頂部 Banner 控制列按鈕 -> 開啟 Jira 原生建立視窗，固定 Workspace 並支援 Epic 選取)
     const createBtn = customView.querySelector('.bjwt-active-create-btn');
     if (createBtn) {
       createBtn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (IssueModalComponent && typeof IssueModalComponent.openCreateIssueModal === 'function') {
-          IssueModalComponent.openCreateIssueModal(item, {
-            onCreated: async ({ key: createdKey, sprintTitle: createdSprintTitle }) => {
-              showSprintCreationToast(createdKey, createdSprintTitle || (item && item.meta && item.meta.title) || '');
-              await syncActiveSprintIssuesFromApi(item, true);
-              if (LayoutManager && typeof LayoutManager.scheduleLayoutRefresh === 'function') {
-                LayoutManager.scheduleLayoutRefresh();
-              }
-            },
-            onFallbackNative: () => {
-              triggerCreateIssue(item);
-            }
-          });
-        } else {
-          triggerCreateIssue(item);
-        }
+        triggerCreateIssue(item);
       });
     }
 
@@ -783,6 +1171,10 @@
     triggerCreateIssue,
     startSprintCreationTracking,
     handleNewlyCreatedIssue,
-    showSprintCreationToast
+    showSprintCreationToast,
+    findNativeCreateModal,
+    lockWorkspaceFieldInModal,
+    injectEpicSelectorInModal,
+    enhanceNativeCreateModal
   };
 })();
