@@ -76,6 +76,9 @@
       .filter(Boolean)
       .join(' ~ ');
 
+    const prevScrollBody = branchEl.querySelector('.bjwt-sprint-scroll-body');
+    const prevScrollTop = prevScrollBody ? prevScrollBody.scrollTop : 0;
+
     branchEl.innerHTML = `
       <div class="bjwt-history-sprint-container sprint-container">
         <div class="bjwt-history-sprint-banner">
@@ -107,20 +110,29 @@
             </button>
           </div>
         </div>
-        ${
-          histItem.goal
-            ? `<div class="bjwt-history-sprint-goal"><strong>衝刺目標：</strong>${escapeHtml(histItem.goal)}</div>`
-            : ''
-        }
-        <div class="bjwt-history-card-list">
+        <div class="bjwt-sprint-scroll-body">
           ${
-            visibleIssues.length === 0
-              ? `<div class="bjwt-history-empty-cards">目前沒有符合搜尋與篩選條件的卡片。您可以點選左側其他衝刺查看結果，或點擊上方「清除篩選」。</div>`
-              : visibleIssues.map(renderIssueCardHtml).join('')
+            histItem.goal
+              ? `<div class="bjwt-history-sprint-goal"><strong>衝刺目標：</strong>${escapeHtml(histItem.goal)}</div>`
+              : ''
           }
+          <div class="bjwt-history-card-list">
+            ${
+              visibleIssues.length === 0
+                ? `<div class="bjwt-history-empty-cards">目前沒有符合搜尋與篩選條件的卡片。您可以點選左側其他衝刺查看結果，或點擊上方「清除篩選」。</div>`
+                : visibleIssues.map(renderIssueCardHtml).join('')
+            }
+          </div>
         </div>
       </div>
     `;
+
+    if (prevScrollTop > 0) {
+      const nextScrollBody = branchEl.querySelector('.bjwt-sprint-scroll-body');
+      if (nextScrollBody) {
+        nextScrollBody.scrollTop = prevScrollTop;
+      }
+    }
 
     const refreshBtn = branchEl.querySelector('.bjwt-history-refresh-btn');
     if (refreshBtn) {

@@ -118,14 +118,64 @@
         border-color: var(--ds-border-warning-hovered, #fbbf24) !important;
         color: var(--ds-text-warning-hovered, #fbbf24) !important;
       }
+      html[data-betterjira-layout="two-column"] [data-bjwt-sprint-branch="true"][data-bjwt-sprint-active="true"]:has(.bjwt-history-sprint-container) {
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: hidden !important;
+        padding-right: 0 !important;
+      }
+      .bjwt-active-sprint-custom-view {
+        width: 100% !important;
+        height: 100% !important;
+        max-height: 100% !important;
+        min-height: 0 !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+        box-sizing: border-box !important;
+      }
       .bjwt-history-sprint-container {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 0 1 auto !important;
+        max-height: 100% !important;
+        min-height: 0 !important;
+        width: 100% !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
         border: 1px solid var(--ds-border, #dfe1e6) !important;
         border-top: 1px solid var(--ds-border, #dfe1e6) !important;
         border-radius: 6px !important;
       }
       .bjwt-history-sprint-banner {
+        flex: 0 0 auto !important;
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 20 !important;
         border: 1px solid var(--ds-border, #dfe1e6) !important;
         border-radius: 6px !important;
+      }
+      .bjwt-sprint-scroll-body {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        overscroll-behavior: contain !important;
+        padding-right: 4px !important;
+        box-sizing: border-box !important;
+      }
+      .bjwt-sprint-scroll-body::-webkit-scrollbar {
+        width: 8px;
+      }
+      .bjwt-sprint-scroll-body::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      .bjwt-sprint-scroll-body::-webkit-scrollbar-thumb {
+        background: rgba(9, 30, 66, 0.24);
+        border-radius: 999px;
+      }
+      .bjwt-sprint-scroll-body::-webkit-scrollbar-thumb:hover {
+        background: rgba(9, 30, 66, 0.42);
       }
       .bjwt-sprint-section-header {
         display: flex !important;

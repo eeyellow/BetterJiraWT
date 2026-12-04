@@ -578,9 +578,12 @@
     const badgeText = isBacklogPool ? '待辦池' : (isFuture ? '未開始' : '進行中');
     const badgeClass = isFuture ? 'badge-future' : 'badge-active';
 
+    const prevScrollBody = customView.querySelector('.bjwt-sprint-scroll-body');
+    const prevScrollTop = prevScrollBody ? prevScrollBody.scrollTop : 0;
+
     customView.innerHTML = `
       <div class="bjwt-history-sprint-container sprint-container">
-        <!-- 全新設計的 Sprint 標題 Banner (與歷史衝刺一體呈現) -->
+        <!-- 全新設計的 Sprint 標題 Banner (固定於右側欄最上方，與歷史衝刺一體呈現) -->
         <div class="bjwt-history-sprint-banner">
           <div class="bjwt-history-banner-main">
             <span class="bjwt-history-banner-badge ${badgeClass}">
@@ -620,41 +623,50 @@
             }
           </div>
         </div>
-        ${
-          sprintData.goal
-            ? `<div class="bjwt-history-sprint-goal"><strong>衝刺目標：</strong>${escapeHtml(sprintData.goal)}</div>`
-            : ''
-        }
-        <div class="bjwt-history-card-list">
+        <div class="bjwt-sprint-scroll-body">
           ${
-            visibleIssues.length === 0
-              ? (sprintData.apiSyncing
-                  ? `<div class="bjwt-history-empty-cards"><span class="bjwt-spinner-inline">⏳</span> 正在從 Jira 同步此衝刺卡片資料...</div>`
-                  : `<div class="bjwt-history-empty-cards">目前沒有符合搜尋與篩選條件的卡片。您可以點選左側其他衝刺查看結果，或點擊上方「清除篩選」。</div>`)
-              : visibleIssues.map(renderIssueCardHtml).join('')
+            sprintData.goal
+              ? `<div class="bjwt-history-sprint-goal"><strong>衝刺目標：</strong>${escapeHtml(sprintData.goal)}</div>`
+              : ''
           }
-        </div>
-        <div class="bjwt-active-create-card-row">
-          <button type="button" class="bjwt-active-inline-create-btn" title="在此衝刺建立卡片">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-            建立問題 (Create Issue)
-          </button>
-          <div class="bjwt-active-inline-create-form" style="display: none;">
-            <div class="bjwt-inline-create-input-wrap">
-              <input type="text" class="bjwt-inline-create-input" placeholder="需要完成什麼工作？(按 Enter 建立)" />
-            </div>
-            <div class="bjwt-inline-create-actions">
-              <button type="button" class="bjwt-inline-create-submit-btn">建立</button>
-              <button type="button" class="bjwt-inline-create-modal-btn" title="開啟 Jira 完整建立視窗">完整視窗...</button>
-              <button type="button" class="bjwt-inline-create-cancel-btn">取消</button>
+          <div class="bjwt-history-card-list">
+            ${
+              visibleIssues.length === 0
+                ? (sprintData.apiSyncing
+                    ? `<div class="bjwt-history-empty-cards"><span class="bjwt-spinner-inline">⏳</span> 正在從 Jira 同步此衝刺卡片資料...</div>`
+                    : `<div class="bjwt-history-empty-cards">目前沒有符合搜尋與篩選條件的卡片。您可以點選左側其他衝刺查看結果，或點擊上方「清除篩選」。</div>`)
+                : visibleIssues.map(renderIssueCardHtml).join('')
+            }
+          </div>
+          <div class="bjwt-active-create-card-row">
+            <button type="button" class="bjwt-active-inline-create-btn" title="在此衝刺建立卡片">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              建立問題 (Create Issue)
+            </button>
+            <div class="bjwt-active-inline-create-form" style="display: none;">
+              <div class="bjwt-inline-create-input-wrap">
+                <input type="text" class="bjwt-inline-create-input" placeholder="需要完成什麼工作？(按 Enter 建立)" />
+              </div>
+              <div class="bjwt-inline-create-actions">
+                <button type="button" class="bjwt-inline-create-submit-btn">建立</button>
+                <button type="button" class="bjwt-inline-create-modal-btn" title="開啟 Jira 完整建立視窗">完整視窗...</button>
+                <button type="button" class="bjwt-inline-create-cancel-btn">取消</button>
+              </div>
             </div>
           </div>
         </div>
       </div>
     `;
+
+    if (prevScrollTop > 0) {
+      const nextScrollBody = customView.querySelector('.bjwt-sprint-scroll-body');
+      if (nextScrollBody) {
+        nextScrollBody.scrollTop = prevScrollTop;
+      }
+    }
 
     // 綁定重新整理按鈕
     const refreshBtn = customView.querySelector('.bjwt-history-refresh-btn');

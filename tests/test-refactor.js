@@ -4098,6 +4098,61 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 多次切換衝刺後未開始衝刺點數防重複加總測試通過！');
   }
 
+  // ==========================================
+  // 測試 35: 右側欄頂部衝刺工具列固定於最上方 (Fixed Header + 獨立捲動卡片區)
+  // ==========================================
+  console.log('--- 測試 35: 右側欄頂部衝刺工具列固定於最上方與卡片區獨立捲動檢查 ---');
+  {
+    const stylesContent = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
+    const runtimeStylesContent = fs.readFileSync(path.join(__dirname, '../src/components/runtime-styles.js'), 'utf8');
+    const activeViewContent = fs.readFileSync(path.join(__dirname, '../src/components/active-sprint-view.js'), 'utf8');
+    const historyViewContent = fs.readFileSync(path.join(__dirname, '../src/components/history-sprint-view.js'), 'utf8');
+    const sidebarContent = fs.readFileSync(path.join(__dirname, '../src/components/sidebar.js'), 'utf8');
+
+    // 1. styles.css 與 runtime-styles.js 皆須具備固定頂部工具列與獨立捲動區樣式
+    for (const [label, css] of [
+      ['styles.css', stylesContent],
+      ['runtime-styles.js', runtimeStylesContent]
+    ]) {
+      assert.ok(
+        css.includes('[data-bjwt-sprint-branch="true"][data-bjwt-sprint-active="true"]:has(.bjwt-history-sprint-container)'),
+        `${label} 應將包含自定義衝刺容器的右側欄改為直向 Flex 且隱藏外層捲動`
+      );
+      assert.ok(
+        /\.bjwt-history-sprint-container\s*\{[\s\S]*?display:\s*flex\s*!important;[\s\S]*?flex-direction:\s*column\s*!important;[\s\S]*?overflow:\s*hidden\s*!important;/.test(css),
+        `${label} 之 .bjwt-history-sprint-container 應為直向 Flex 容器並鎖定外層 overflow`
+      );
+      assert.ok(
+        /\.bjwt-history-sprint-banner\s*\{[\s\S]*?flex:\s*0\s+0\s+auto\s*!important;[\s\S]*?position:\s*sticky\s*!important;[\s\S]*?top:\s*0\s*!important;/.test(css),
+        `${label} 之 .bjwt-history-sprint-banner 應固定不縮放 (flex: 0 0 auto) 並設為 sticky top: 0`
+      );
+      assert.ok(
+        /\.bjwt-sprint-scroll-body\s*\{[\s\S]*?flex:\s*1\s+1\s+auto\s*!important;[\s\S]*?min-height:\s*0\s*!important;[\s\S]*?overflow-y:\s*auto\s*!important;/.test(css),
+        `${label} 應定義 .bjwt-sprint-scroll-body 作為獨立垂直捲動容器`
+      );
+    }
+
+    // 2. active-sprint-view 與 history-sprint-view 皆將卡片區包入 .bjwt-sprint-scroll-body，且 banner 在其上方
+    for (const [label, src] of [
+      ['active-sprint-view.js', activeViewContent],
+      ['history-sprint-view.js', historyViewContent]
+    ]) {
+      const bannerIdx = src.indexOf('<div class="bjwt-history-sprint-banner">');
+      const scrollBodyIdx = src.indexOf('<div class="bjwt-sprint-scroll-body">');
+      const cardListIdx = src.indexOf('<div class="bjwt-history-card-list">');
+      assert.ok(bannerIdx > -1 && scrollBodyIdx > bannerIdx && cardListIdx > scrollBodyIdx, `${label} 應將 .bjwt-history-sprint-banner 置於 .bjwt-sprint-scroll-body 外部最頂端，並將卡片清單置於捲動容器內`);
+      assert.ok(src.includes('prevScrollBody.scrollTop'), `${label} 重新渲染時應保留 .bjwt-sprint-scroll-body 捲動位置`);
+    }
+
+    // 3. 側邊欄切換衝刺時應同步重置 .bjwt-sprint-scroll-body 捲動位置
+    assert.ok(
+      sidebarContent.includes("item.branch.querySelector('.bjwt-sprint-scroll-body')"),
+      'sidebar.js 切換衝刺時應重置 .bjwt-sprint-scroll-body 的 scrollTop'
+    );
+
+    console.log('✓ 右側欄頂部衝刺工具列固定於最上方與卡片區獨立捲動檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');
