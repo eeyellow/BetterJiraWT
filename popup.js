@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const statusText = document.getElementById('statusText');
 
-  const EXAMPLE_URL = 'https://swpc.atlassian.net/jira/software/projects/WMC/boards/391/backlog';
+  const EXAMPLE_URL = 'https://your-domain.atlassian.net/jira/software/projects/PROJ/boards/1/backlog';
 
   let currentSettings = await BetterJiraDB.getSettings();
   renderUI(currentSettings);

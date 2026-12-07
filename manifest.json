@@ -2,16 +2,14 @@
   "manifest_version": 3,
   "name": "BetterJiraWT",
   "version": "1.1.1",
-  "description": "擴充 & 簡化 Jira 的功能，美化 Jira 版面",
+  "description": "將 Jira Cloud 待辦事項改為雙欄衝刺版面，提供置中卡片檢視編輯、跨衝刺篩選、歷史衝刺查詢與快速操作，全面提升看板效率。",
   "permissions": [
     "storage",
     "activeTab",
-    "scripting",
-    "tabs"
+    "scripting"
   ],
   "host_permissions": [
-    "*://*.atlassian.net/*",
-    "<all_urls>"
+    "*://*.atlassian.net/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -33,7 +31,7 @@
   "content_scripts": [
     {
       "matches": [
-        "<all_urls>"
+        "*://*.atlassian.net/*"
       ],
       "js": [
         "db.js",
