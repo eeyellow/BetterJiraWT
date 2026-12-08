@@ -174,7 +174,7 @@
     if (!url || typeof url !== 'string') return '';
     if (/issuetype|\/type\/|priority|status/i.test(url)) return '';
     try {
-      const baseOrigin = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://swpc.atlassian.net';
+      const baseOrigin = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://example.atlassian.net';
       const u = new URL(url, baseOrigin);
       const qId = u.searchParams.get('accountId') || u.searchParams.get('ownerId');
       if (qId && qId.trim()) return qId.trim();
@@ -430,7 +430,7 @@
     if (!url || typeof url !== 'string') return '';
     if (/issuetype|\/type\/|priority|status|universal_avatar\/view\/type\/issuetype/i.test(url)) return '';
     try {
-      const baseOrigin = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://swpc.atlassian.net';
+      const baseOrigin = typeof window !== 'undefined' && window.location ? window.location.origin : 'https://example.atlassian.net';
       const u = new URL(url, baseOrigin);
       // 去除結尾尺寸路徑 (如 /128, /48, /32, /24, /small, /medium, /large, /xsmall)
       let cleanPath = u.pathname.replace(/\/(?:small|medium|large|xsmall|xxlarge|\d+)$/i, '');
@@ -531,12 +531,12 @@
       if (cleanEmailPrefix && (cardName.includes(cleanEmailPrefix) || cleanEmailPrefix.includes(cardName))) return true;
     }
 
-    // 3. Email 帳號前綴吻合 (例如 "Ray_Huang" 與卡片名稱比對)
+    // 3. Email 帳號前綴吻合 (例如 "alex_chen" 與卡片名稱比對)
     if (emailPrefix && cardName && cardName !== '已指派') {
       if (cardName.includes(emailPrefix) || emailPrefix.includes(cardName)) return true;
     }
 
-    // 4. 頭像縮寫吻合 (例如 "RH", "RAY", "BP")
+    // 4. 頭像縮寫吻合 (例如 "AC", "ALEX")
     if (cardInitials && targetInitials.includes(cardInitials)) {
       return true;
     }
