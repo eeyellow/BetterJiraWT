@@ -325,9 +325,12 @@
     const searchInput = container.querySelector('.bjwt-filter-search-input');
     if (searchInput && typeof searchInput.addEventListener === 'function' && !searchInput._bjwtInputBound) {
       searchInput._bjwtInputBound = true;
-      searchInput.addEventListener('input', (e) => {
-        const val = e.target.value;
-        const cursorPos = e.target.selectionStart;
+      // IME (注音/拼音等) 組字期間不可觸發重繪，否則 input 節點被替換會中斷組字，
+      // 導致注音符號直接被送出 (例如輸入「好」變成「ㄏㄠˇ」)
+      let isComposing = false;
+      const applyKeyword = (target) => {
+        const val = target.value;
+        const cursorPos = target.selectionStart;
         FrontendFilterService.setKeyword(val);
         triggerFilterChanged();
 
@@ -341,9 +344,24 @@
             // ignore
           }
         }
+      };
+
+      searchInput.addEventListener('compositionstart', () => {
+        isComposing = true;
+      });
+
+      searchInput.addEventListener('compositionend', (e) => {
+        isComposing = false;
+        applyKeyword(e.target);
+      });
+
+      searchInput.addEventListener('input', (e) => {
+        if (isComposing || e.isComposing) return;
+        applyKeyword(e.target);
       });
 
       searchInput.addEventListener('keydown', (e) => {
+        if (e.isComposing || isComposing || e.keyCode === 229) return;
         if (e.key === 'Escape') {
           e.preventDefault();
           FrontendFilterService.setKeyword('');
