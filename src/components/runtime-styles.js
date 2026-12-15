@@ -1636,7 +1636,7 @@
         flex: 0 0 100% !important;
         width: 100% !important;
         max-width: 100% !important;
-        margin: 0 0 10px 0 !important;
+        margin: 0 !important;
         box-sizing: border-box !important;
         position: relative !important;
         z-index: 1000 !important;
@@ -1655,7 +1655,7 @@
         display: flex !important;
         flex-direction: column !important;
         gap: 8px !important;
-        margin: 10px 0 14px 0 !important;
+        margin: 8px 0 8px 0 !important;
         padding: 10px 14px !important;
         background: var(--ds-surface-sunken, rgba(255, 255, 255, 0.04)) !important;
         border: 1px solid var(--ds-border, rgba(255, 255, 255, 0.1)) !important;
