@@ -48,15 +48,17 @@
     let inProgressPoints = 0;
     let todoPoints = 0;
 
-    // 嚴格排除子任務並依 key 去重，衝刺工作項目數與點數統計僅採計唯一標準頂層卡片
+    // 嚴格排除子任務與 Epic 並依 key 去重，衝刺工作項目數與點數統計僅採計唯一標準工作項目卡片
     const TextUtils = BetterJira.TextUtils;
     const seenKeys = new Set();
     const targetIssues = issues.filter((iss) => {
       if (!iss) return false;
-      if (iss.isSubtask === true || iss.subtask === true) return false;
-      if (iss.issueTypeName && TextUtils && typeof TextUtils.isSubtaskTypeName === 'function') {
-        if (TextUtils.isSubtaskTypeName(iss.issueTypeName)) return false;
+      if (iss.isSubtask === true || iss.subtask === true || iss.isEpic === true) return false;
+      if (iss.issueTypeName && TextUtils) {
+        if (typeof TextUtils.isSubtaskTypeName === 'function' && TextUtils.isSubtaskTypeName(iss.issueTypeName)) return false;
+        if (typeof TextUtils.isEpicTypeName === 'function' && TextUtils.isEpicTypeName(iss.issueTypeName)) return false;
       }
+      if (iss.fields && iss.fields.issuetype && iss.fields.issuetype.hierarchyLevel === 1) return false;
       if (iss.key) {
         const normKey = String(iss.key).toUpperCase();
         if (seenKeys.has(normKey)) return false;

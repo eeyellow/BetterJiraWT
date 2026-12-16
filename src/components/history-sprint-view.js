@@ -25,15 +25,21 @@
     const { openHistoricalIssueDetailModal } = IssueModalComponent;
 
     const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
-    const allIssues = (histItem.issues || []).filter((iss) => !iss.isSubtask && !isDeleted(iss));
+    const isExcluded = (iss) => Boolean(
+      !iss ||
+      iss.isSubtask ||
+      iss.isEpic ||
+      (IssueStore && typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss))
+    );
+    const allIssues = (histItem.issues || []).filter((iss) => !iss.isSubtask && !iss.isEpic && !isExcluded(iss) && !isDeleted(iss));
     const activeNativeFilter = nativeFilter || getNativeBacklogFilterState();
 
-    // 透過純前端篩選服務過濾卡片 (嚴格排除子任務)
+    // 透過純前端篩選服務過濾卡片 (嚴格排除子任務與 Epic)
     const visibleIssues = (
       FrontendFilterService && typeof FrontendFilterService.filterIssues === 'function'
         ? FrontendFilterService.filterIssues(allIssues)
         : filterIssuesByNativeFilter(allIssues, activeNativeFilter)
-    ).filter((iss) => !iss.isSubtask);
+    ).filter((iss) => !iss.isSubtask && !iss.isEpic && !isExcluded(iss));
 
     if (Array.isArray(histItem.issues)) {
       histItem.issues.forEach((iss) => {

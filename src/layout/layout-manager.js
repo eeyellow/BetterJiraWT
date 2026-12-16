@@ -57,11 +57,17 @@
 
     // 每次都從原生 DOM 讀取目前實際存在的卡片 (因為 CSS 保留了離屏尺寸，Jira 篩選後 DOM 卡片會即時增減)
     const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
+    const isExcluded = (iss) => Boolean(
+      !iss ||
+      iss.isSubtask ||
+      iss.isEpic ||
+      (IssueStore && typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss))
+    );
     const rawDomIssues = CardDomParser.parseIssuesFromBranch(branch, sprintEl);
     const domIssues = rawDomIssues
-      .filter((iss) => !isDeleted(iss))
+      .filter((iss) => !isExcluded(iss) && !isDeleted(iss))
       .map((iss) => IssueStore.mergeAndCacheIssue(iss))
-      .filter((iss) => !iss.isSubtask && !isDeleted(iss));
+      .filter((iss) => !isExcluded(iss) && !isDeleted(iss));
 
     let cached = IssueStore.getActiveSprintCache(cacheKey) || IssueStore.getActiveSprintCache(key);
     // 若 IssueStore 尚未同步，但 JiraApiService 內部快取已有該衝刺卡片資料，自動取用
@@ -74,7 +80,7 @@
         BetterJira.JiraApiService.getSprintActiveApiCache(cacheKey) ||
         BetterJira.JiraApiService.getSprintActiveApiCache(key) ||
         BetterJira.JiraApiService.getSprintActiveApiCache(`title_${(meta.title || '').toLowerCase()}`);
-      const apiIssues = Array.isArray(rawApiIssues) ? rawApiIssues.filter((iss) => !iss.isSubtask) : null;
+      const apiIssues = Array.isArray(rawApiIssues) ? rawApiIssues.filter((iss) => !isExcluded(iss)) : null;
       if (Array.isArray(apiIssues) && apiIssues.length > 0) {
         if (!cached) {
           cached = {
@@ -96,7 +102,7 @@
           cached.allApiIssues = apiIssues;
           if (!cached.masterIssuesMap) cached.masterIssuesMap = new Map();
           apiIssues.forEach((i) => cached.masterIssuesMap.set(i.key, i));
-          cached.rawIssues = Array.from(cached.masterIssuesMap.values()).filter((i) => !i.isSubtask);
+          cached.rawIssues = Array.from(cached.masterIssuesMap.values()).filter((i) => !isExcluded(i));
           cached.fromApi = true;
         }
       }
@@ -143,7 +149,7 @@
       // 原生 DOM 已有展開的卡片：若已有強制 API 同步的權威清單，則合併 API 新增卡片後再套用原生篩選
       const baseIssues =
         hasAuthKeys && Array.isArray(cached.allApiIssues) && cached.allApiIssues.length > 0
-          ? cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !iss.isSubtask && !isDeleted(iss))
+          ? cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !isExcluded(iss) && !isDeleted(iss))
           : validDomIssues;
       resolvedIssues = FilterService.filterIssuesByNativeFilter(baseIssues, nativeFilter);
     } else if (!meta.isCollapsed) {
@@ -154,14 +160,14 @@
         Array.isArray(cached.allApiIssues) &&
         cached.allApiIssues.length > 0
       ) {
-        resolvedIssues = cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !iss.isSubtask);
+        resolvedIssues = cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !isExcluded(iss));
       } else {
         resolvedIssues = [];
       }
     } else {
       // 衝刺處於收合狀態
       if (Array.isArray(cached.allApiIssues) && cached.allApiIssues.length > 0) {
-        const apiMerged = cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !iss.isSubtask);
+        const apiMerged = cached.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss)).filter((iss) => !isExcluded(iss));
         resolvedIssues = FilterService.filterIssuesByNativeFilter(apiMerged, nativeFilter);
       } else {
         resolvedIssues = [];
@@ -175,7 +181,7 @@
     const incomingSources = [
       ...(Array.isArray(cached.allApiIssues) ? cached.allApiIssues : []),
       ...validDomIssues
-    ].filter((iss) => iss && !iss.isSubtask && !isDeleted(iss));
+    ].filter((iss) => !isExcluded(iss) && !isDeleted(iss));
     incomingSources.forEach((iss) => {
       if (iss && iss.key) {
         const existing = cached.masterIssuesMap.get(iss.key);
@@ -183,8 +189,8 @@
       }
     });
 
-    const masterIssues = Array.from(cached.masterIssuesMap.values()).filter((iss) => !iss.isSubtask && !isDeleted(iss));
-    const rawAllIssues = (masterIssues.length > 0 ? masterIssues : resolvedIssues).filter((iss) => !iss.isSubtask && !isDeleted(iss));
+    const masterIssues = Array.from(cached.masterIssuesMap.values()).filter((iss) => !isExcluded(iss) && !isDeleted(iss));
+    const rawAllIssues = (masterIssues.length > 0 ? masterIssues : resolvedIssues).filter((iss) => !isExcluded(iss) && !isDeleted(iss));
     cached.rawIssues = rawAllIssues;
 
     // 若自製純前端篩選器有任何條件生效，以純前端過濾結果為準
@@ -194,7 +200,7 @@
       resolvedIssues = FrontendFilterService.filterIssues(rawAllIssues);
     }
 
-    resolvedIssues = resolvedIssues.filter((iss) => !iss.isSubtask && !isDeleted(iss));
+    resolvedIssues = resolvedIssues.filter((iss) => !isExcluded(iss) && !isDeleted(iss));
     cached.issues = resolvedIssues;
     cached.nativeFilterSig = nativeFilter ? nativeFilter.sig : '';
 
@@ -614,7 +620,7 @@
           : (cache && Array.isArray(cache.issues) ? cache.issues : []);
       }
       issues.forEach((iss) => {
-        if (iss && iss.key && !iss.isSubtask) {
+        if (iss && iss.key && !iss.isSubtask && !iss.isEpic && !(IssueStore && typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss))) {
           allBoardIssuesMap.set(iss.key, iss);
         }
       });
@@ -623,7 +629,7 @@
     // 額外匯總全域已快取卡片池 (確保收合衝刺或 API 快取中已知的卡片類型與成員全數納入)
     if (IssueStore && IssueStore.issueMetadataMap) {
       IssueStore.issueMetadataMap.forEach((iss, k) => {
-        if (iss && k && !allBoardIssuesMap.has(k) && !iss.isSubtask) {
+        if (iss && k && !allBoardIssuesMap.has(k) && !iss.isSubtask && !iss.isEpic && !(typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss))) {
           allBoardIssuesMap.set(k, iss);
         }
       });

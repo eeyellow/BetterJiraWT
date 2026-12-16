@@ -488,6 +488,15 @@
           ? existing.isSubtask
           : (primaryIss.subtask ?? existing.subtask ?? (BetterJira.TextUtils && typeof BetterJira.TextUtils.isSubtaskTypeName === 'function' ? BetterJira.TextUtils.isSubtaskTypeName(primaryIss.issueTypeName || existing.issueTypeName) : false))
       ),
+      isEpic: Boolean(
+        primaryIss.isEpic !== undefined
+          ? primaryIss.isEpic
+          : existing.isEpic !== undefined
+          ? existing.isEpic
+          : (BetterJira.TextUtils && typeof BetterJira.TextUtils.isEpicTypeName === 'function'
+              ? BetterJira.TextUtils.isEpicTypeName(primaryIss.issueTypeName || existing.issueTypeName)
+              : false)
+      ),
       priorityIcon: resolvedPriorityIcon,
       prioritySvg: resolvedPrioritySvg,
       priorityName: resolvedPriorityName,
@@ -556,10 +565,14 @@
     const assigneeObj = fields.assignee || null;
     const parentObj = fields.parent || null;
 
-    const { isSubtaskTypeName } = BetterJira.TextUtils || {};
+    const { isSubtaskTypeName, isEpicTypeName } = BetterJira.TextUtils || {};
     const isSubtask = Boolean(
       issueTypeObj.subtask === true ||
       (issueTypeObj.name && (typeof isSubtaskTypeName === 'function' ? isSubtaskTypeName(issueTypeObj.name) : /sub[\s_-]?task|子任務|子工作/i.test(issueTypeObj.name)))
+    );
+    const isEpic = Boolean(
+      issueTypeObj.hierarchyLevel === 1 ||
+      (issueTypeObj.name && (typeof isEpicTypeName === 'function' ? isEpicTypeName(issueTypeObj.name) : /^(?:epic|史詩|史诗|大型工作)$/i.test(issueTypeObj.name.trim())))
     );
 
     // 常見 Story Points 欄位與動態探測之欄位
@@ -668,6 +681,7 @@
       dueDate: cleanDueDateText(fields.duedate || ''),
       storyPoints,
       isSubtask,
+      isEpic,
       _isFromApi: true,
       _storyPointsFieldPresent: storyPointsFieldPresent
     };
@@ -722,6 +736,34 @@
       return BetterJira.TextUtils.isSubtaskTypeName(typeName);
     }
     return false;
+  }
+
+  /**
+   * 檢查指定卡片物件是否為 Epic (史詩 / 大型工作)
+   *
+   * @param {Object} iss - 卡片資料物件
+   * @returns {boolean} 是否為 Epic
+   */
+  function isEpicIssue(iss) {
+    if (!iss || typeof iss !== 'object') return false;
+    if (iss.isEpic === true) return true;
+    if (iss.fields && iss.fields.issuetype && iss.fields.issuetype.hierarchyLevel === 1) return true;
+    if (iss.isEpic === false) return false;
+    const typeName = iss.issueTypeName || (iss.fields && iss.fields.issuetype && iss.fields.issuetype.name);
+    if (typeName && BetterJira.TextUtils && typeof BetterJira.TextUtils.isEpicTypeName === 'function') {
+      return BetterJira.TextUtils.isEpicTypeName(typeName);
+    }
+    return false;
+  }
+
+  /**
+   * 檢查指定卡片物件是否應自衝刺卡片清單與統計中排除 (SubTask 或 Epic)
+   *
+   * @param {Object} iss - 卡片資料物件
+   * @returns {boolean} 是否應排除
+   */
+  function isExcludedSprintIssue(iss) {
+    return isSubtaskIssue(iss) || isEpicIssue(iss);
   }
 
   /**
@@ -852,6 +894,8 @@
     mergeAndCacheIssue,
     normalizeJiraIssue,
     isSubtaskIssue,
+    isEpicIssue,
+    isExcludedSprintIssue,
     isIssueDeleted,
     removeIssueFromStore,
     moveIssueInSprintStore,

@@ -67,7 +67,7 @@
     if (lower.includes('subtask') || lower.includes('sub-task') || lower.includes('子任務')) return 'Sub-task';
     if (lower.includes('story') || lower.includes('故事')) return 'Story';
     if (lower.includes('bug') || lower.includes('缺陷') || lower.includes('錯誤')) return 'Bug';
-    if (lower.includes('epic') || lower.includes('史詩')) return 'Epic';
+    if (lower.includes('epic') || lower.includes('史詩') || lower.includes('史诗') || lower.includes('大型工作')) return 'Epic';
     if (lower.includes('task') || lower.includes('任務') || lower.includes('工作')) return 'Task';
 
     return '';
@@ -810,6 +810,10 @@
       ))
     );
 
+    const isEpic = Boolean(
+      BetterJira.TextUtils && typeof BetterJira.TextUtils.isEpicTypeName === 'function' && BetterJira.TextUtils.isEpicTypeName(issueTypeName)
+    );
+
     const parsedIssue = {
       id: numericId || key,
       issueId: numericId || '',
@@ -820,6 +824,7 @@
       issueTypeName,
       issueTypeIcon,
       isSubtask,
+      isEpic,
       priorityName,
       priorityIcon,
       prioritySvg,
@@ -937,7 +942,7 @@
     foundCards.forEach((cardEl) => {
       try {
         const iss = parseIssueFromDomCard(cardEl);
-        if (iss && iss.key && !seenKeys.has(iss.key) && !iss.isSubtask) {
+        if (iss && iss.key && !seenKeys.has(iss.key) && !iss.isSubtask && !iss.isEpic) {
           seenKeys.add(iss.key);
           issues.push(iss);
         }

@@ -380,6 +380,29 @@
     );
   }
 
+  /**
+   * 檢查給定的問題類型名稱是否為 Epic (史詩 / 大型工作)
+   *
+   * @param {string} raw - 類型名稱字串
+   * @returns {boolean} 是否為 Epic
+   */
+  function isEpicTypeName(raw) {
+    if (!raw || typeof raw !== 'string') return false;
+    const clean = raw.trim();
+    const lower = clean.toLowerCase();
+    const stripped = lower
+      .replace(/^(?:issue\s*type|工作項目類型|問題類型|類型)\s*[:：\-]\s*/i, '')
+      .replace(/\s*[-:：]\s*(?:issue\s*type|工作項目類型|問題類型|類型)$/i, '')
+      .trim();
+    return (
+      /^(?:epic|史詩|史诗|大型工作)$/i.test(stripped) ||
+      /\bepic\b/i.test(stripped) ||
+      stripped.includes('史詩') ||
+      stripped.includes('史诗') ||
+      stripped.includes('大型工作')
+    );
+  }
+
   BetterJira.TextUtils = {
     isTruncatedDuplicateOf,
     cleanSummaryText,
@@ -388,6 +411,7 @@
     cleanStatusText,
     cleanDueDateText,
     isSubtaskTypeName,
+    isEpicTypeName,
     formatShortDate,
     formatShortDateTime,
     escapeHtml,

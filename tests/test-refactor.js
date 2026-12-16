@@ -4563,6 +4563,154 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ Jira 原生新增卡片視窗增強（固定 Workspace + Epic 選取）檢查通過！');
   }
 
+  console.log('--- 測試 41: 嚴格排除 Epic 卡片 (Epic / 史詩 / 大型工作) 出現在右側欄卡片清單與衝刺統計檢查 ---');
+  {
+    const { TextUtils, IssueStore, CardDomParser, SprintStatsService, ActiveSprintView, HistorySprintView } = BetterJira;
+
+    // 1. 測試 TextUtils.isEpicTypeName 判斷
+    assert.strictEqual(typeof TextUtils.isEpicTypeName, 'function', 'TextUtils.isEpicTypeName 應為函式');
+    assert.strictEqual(TextUtils.isEpicTypeName('Epic'), true, 'Epic 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('epic'), true, 'epic 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('史詩'), true, '史詩 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('史诗'), true, '史诗 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('大型工作'), true, '大型工作 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('工作項目類型: Epic'), true, '帶前綴的 Epic 應為 Epic 類型');
+    assert.strictEqual(TextUtils.isEpicTypeName('Story'), false, 'Story 不應為 Epic');
+    assert.strictEqual(TextUtils.isEpicTypeName('Task'), false, 'Task 不應為 Epic');
+    assert.strictEqual(TextUtils.isEpicTypeName('Bug'), false, 'Bug 不應為 Epic');
+    assert.strictEqual(TextUtils.isEpicTypeName('Sub-task'), false, 'Sub-task 不應為 Epic');
+    assert.strictEqual(TextUtils.isEpicTypeName(''), false, '空字串不應為 Epic');
+
+    // 2. 測試 IssueStore.normalizeJiraIssue 正確標記 isEpic 屬性
+    const normEpicEn = IssueStore.normalizeJiraIssue({
+      id: '4101',
+      key: 'EPIC-1',
+      fields: {
+        summary: '核心架構 Epic',
+        status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+        issuetype: { name: 'Epic', subtask: false },
+        story_points: 13
+      }
+    });
+    assert.strictEqual(normEpicEn.isEpic, true, 'Epic 應標記 isEpic: true');
+
+    const normEpicZh = IssueStore.normalizeJiraIssue({
+      id: '4102',
+      key: 'EPIC-2',
+      fields: {
+        summary: '大型工作分類',
+        status: { name: 'To Do', statusCategory: { key: 'new' } },
+        issuetype: { name: '大型工作', hierarchyLevel: 1 },
+        story_points: 8
+      }
+    });
+    assert.strictEqual(normEpicZh.isEpic, true, '中文「大型工作」應標記 isEpic: true');
+
+    const normStory41 = IssueStore.normalizeJiraIssue({
+      id: '4103',
+      key: 'STORY-41',
+      fields: {
+        summary: '一般需求卡片',
+        status: { name: 'To Do', statusCategory: { key: 'new' } },
+        issuetype: { name: 'Story', subtask: false },
+        story_points: 5
+      }
+    });
+    assert.strictEqual(normStory41.isEpic, false, 'Story 卡片 isEpic 應為 false');
+
+    // 3. 測試 IssueStore.isEpicIssue 與 isExcludedSprintIssue
+    assert.strictEqual(IssueStore.isEpicIssue(normEpicEn), true);
+    assert.strictEqual(IssueStore.isEpicIssue(normEpicZh), true);
+    assert.strictEqual(IssueStore.isEpicIssue(normStory41), false);
+    assert.strictEqual(IssueStore.isEpicIssue({ issueTypeName: 'Epic' }), true);
+    assert.strictEqual(IssueStore.isExcludedSprintIssue(normEpicEn), true);
+    assert.strictEqual(IssueStore.isExcludedSprintIssue(normStory41), false);
+
+    // 4. 測試 CardDomParser.parseIssuesFromBranch 排除 Epic DOM 卡片
+    const mockBranch41 = new MockElement('div');
+    const mkCard = (key, title, imgSrc, altText) => {
+      const card = new MockElement('div');
+      card.setAttribute('data-testid', 'software-backlog.card-list.card.card-contents.card-container');
+      const link = new MockElement('a');
+      link.textContent = key;
+      card.appendChild(link);
+      const sum = new MockElement('span');
+      sum.setAttribute('data-testid', 'software-backlog.card-list.card.card-contents.summary');
+      sum.textContent = title;
+      card.appendChild(sum);
+      const typeImg = new MockElement('img');
+      typeImg.setAttribute('data-testid', 'software-backlog.card-list.card.card-contents.type-icon');
+      typeImg.setAttribute('src', imgSrc);
+      typeImg.setAttribute('alt', altText);
+      card.appendChild(typeImg);
+      return card;
+    };
+    mockBranch41.appendChild(mkCard('PROJ-411', '標準 Story 卡片', 'https://swpc.atlassian.net/images/icons/issuetypes/story.svg', 'Story'));
+    mockBranch41.appendChild(mkCard('PROJ-412', 'Epic 分類卡片', 'https://swpc.atlassian.net/images/icons/issuetypes/epic.svg', 'Epic'));
+    mockBranch41.appendChild(mkCard('PROJ-413', '大型工作卡片', 'https://swpc.atlassian.net/images/icons/issuetypes/generic.svg', '大型工作'));
+
+    const parsed41 = CardDomParser.parseIssuesFromBranch(mockBranch41, mockBranch41);
+    assert(parsed41.some((i) => i.key === 'PROJ-411'), '應保留標準 Story 卡片 PROJ-411');
+    assert(!parsed41.some((i) => i.key === 'PROJ-412'), 'parseIssuesFromBranch 應排除 Epic PROJ-412');
+    assert(!parsed41.some((i) => i.key === 'PROJ-413'), 'parseIssuesFromBranch 應排除大型工作 PROJ-413');
+
+    // 5. 測試 SprintStatsService.calculateSprintStatistics 排除 Epic
+    const mixedEpicStats = SprintStatsService.calculateSprintStatistics([
+      { key: 'S-1', statusCategory: 'new', storyPoints: 3, isSubtask: false, isEpic: false, issueTypeName: 'Story' },
+      { key: 'E-1', statusCategory: 'new', storyPoints: 13, isSubtask: false, isEpic: true, issueTypeName: 'Epic' },
+      { key: 'E-2', statusCategory: 'done', storyPoints: 8, issueTypeName: '大型工作' }
+    ]);
+    assert.strictEqual(mixedEpicStats.totalIssues, 1, '衝刺統計應排除 Epic，僅計入 1 張標準卡片');
+    assert.strictEqual(mixedEpicStats.totalPoints, 3, 'Story Points 總計應排除 Epic 點數');
+
+    // 6. 測試 ActiveSprintView 與 HistorySprintView 右側欄渲染不列出 Epic 卡片
+    const activeBranch41 = new MockElement('div');
+    const activeCacheKey41 = 'sprint_4100';
+    IssueStore.setActiveSprintCache(activeCacheKey41, {
+      key: activeCacheKey41,
+      title: 'Sprint 41',
+      rawIssues: [normStory41, normEpicEn, normEpicZh],
+      allApiIssues: [normStory41, normEpicEn, normEpicZh],
+      issues: [normStory41, normEpicEn, normEpicZh]
+    });
+    ActiveSprintView.renderActiveSprintBranch(
+      {
+        branch: activeBranch41,
+        meta: { key: activeCacheKey41, sprintId: '4100', title: 'Sprint 41', sprintState: 'active', cardCount: 3 }
+      },
+      {
+        key: activeCacheKey41,
+        title: 'Sprint 41',
+        rawIssues: [normStory41, normEpicEn, normEpicZh],
+        allApiIssues: [normStory41, normEpicEn, normEpicZh],
+        issues: [normStory41, normEpicEn, normEpicZh]
+      }
+    );
+    const activeCustomView41 = activeBranch41.querySelector('.bjwt-active-sprint-custom-view');
+    const activeHtml = activeCustomView41 ? activeCustomView41.innerHTML : '';
+    assert(activeHtml.includes('STORY-41'), '右側欄進行中衝刺應渲染 Story 卡片 STORY-41');
+    assert(!activeHtml.includes('EPIC-1'), '右側欄進行中衝刺不應渲染 Epic 卡片 EPIC-1');
+    assert(!activeHtml.includes('EPIC-2'), '右側欄進行中衝刺不應渲染大型工作卡片 EPIC-2');
+
+    const histBranch41 = new MockElement('div');
+    HistorySprintView.renderHistoricalSprintBranch(
+      histBranch41,
+      {
+        key: 'history_sprint_4100',
+        title: 'Closed Sprint 41',
+        state: 'closed',
+        issues: [normStory41, normEpicEn, normEpicZh]
+      },
+      null
+    );
+    const histHtml = histBranch41.innerHTML;
+    assert(histHtml.includes('STORY-41'), '右側欄歷史衝刺應渲染 Story 卡片 STORY-41');
+    assert(!histHtml.includes('EPIC-1'), '右側欄歷史衝刺不應渲染 Epic 卡片 EPIC-1');
+    assert(!histHtml.includes('EPIC-2'), '右側欄歷史衝刺不應渲染大型工作卡片 EPIC-2');
+
+    console.log('✓ 嚴格排除 Epic 卡片 (Epic / 史詩 / 大型工作) 出現在右側欄卡片清單與衝刺統計檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

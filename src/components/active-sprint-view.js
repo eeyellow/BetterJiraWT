@@ -46,7 +46,9 @@
       const apiIssues = await JiraApiService.fetchSprintIssuesForActive(item, forceRefresh);
 
       if (Array.isArray(apiIssues) && apiIssues.length > 0) {
-        const mergedList = apiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss));
+        const mergedList = apiIssues
+          .map((iss) => IssueStore.mergeAndCacheIssue(iss))
+          .filter((iss) => iss && !iss.isSubtask && !iss.isEpic && !(typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss)));
         cached.allApiIssues = mergedList;
         if (forceRefresh) {
           cached.masterIssuesMap = new Map(mergedList.map((iss) => [iss.key, iss]));
@@ -937,14 +939,20 @@
         ? sprintData.allApiIssues.map((iss) => IssueStore.mergeAndCacheIssue(iss))
         : sprintData.issues || [];
     const isDeleted = (iss) => Boolean(iss && IssueStore && typeof IssueStore.isIssueDeleted === 'function' && IssueStore.isIssueDeleted(iss.key));
-    const allIssues = rawCandidateIssues.filter((iss) => !iss.isSubtask && !isDeleted(iss));
+    const isExcluded = (iss) => Boolean(
+      !iss ||
+      iss.isSubtask ||
+      iss.isEpic ||
+      (IssueStore && typeof IssueStore.isExcludedSprintIssue === 'function' && IssueStore.isExcludedSprintIssue(iss))
+    );
+    const allIssues = rawCandidateIssues.filter((iss) => !isExcluded(iss) && !isDeleted(iss));
 
     // 透過純前端篩選服務多維度過濾卡片
     const visibleIssues = (
       FrontendFilterService && typeof FrontendFilterService.filterIssues === 'function'
         ? FrontendFilterService.filterIssues(allIssues)
         : allIssues
-    ).filter((iss) => !iss.isSubtask);
+    ).filter((iss) => !isExcluded(iss));
 
     // 點數與數量統計完全依據目前篩選後可見的卡片計算
     const stats = calculateSprintStatistics(visibleIssues);
