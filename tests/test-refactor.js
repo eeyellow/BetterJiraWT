@@ -4809,7 +4809,7 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
   console.log('--- 測試 44: 淺色主題自動護眼底色與手動選取自訂底色功能檢查 ---');
   {
     const db = global.BetterJiraDB;
-    assert.strictEqual(db.DEFAULT_SETTINGS.sidebarBgColor, 'auto', 'DEFAULT_SETTINGS.sidebarBgColor 應預設為 auto');
+    assert.strictEqual(db.DEFAULT_SETTINGS.sidebarBgColor, 'none', 'DEFAULT_SETTINGS.sidebarBgColor 應預設為 none（原生跟隨 Jira）');
     assert.strictEqual(db.DEFAULT_EYE_CARE_BG, '#EDF3EE', 'DEFAULT_EYE_CARE_BG 應預設為 #EDF3EE');
     assert(Array.isArray(db.BG_COLOR_PRESETS) && db.BG_COLOR_PRESETS.length >= 6, 'BG_COLOR_PRESETS 應包含多組護眼色票');
 
@@ -4818,7 +4818,7 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     assert.strictEqual(db.normalizeBgColorSetting('NONE'), 'none');
     assert.strictEqual(db.normalizeBgColorSetting('#abc'), '#AABBCC');
     assert.strictEqual(db.normalizeBgColorSetting('f4f1ea'), '#F4F1EA');
-    assert.strictEqual(db.normalizeBgColorSetting('invalid-color'), 'auto');
+    assert.strictEqual(db.normalizeBgColorSetting('invalid-color'), 'none');
 
     // 2. 測試 buildBgPalette 淺色與深色調色盤
     const lightPalette = db.buildBgPalette('#F4F1EA');
@@ -4888,7 +4888,7 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
 
     LayoutManager.setCurrentSettings(prevSettings44);
     global.document.documentElement = prevDocEl44;
-    await db.saveSetting('sidebarBgColor', 'auto');
+    await db.saveSetting('sidebarBgColor', 'none');
 
     // 5. 檢查 styles.css, runtime-styles.js, popup.html, popup.css, popup.js, content.js 結構完整性
     const stylesCss44 = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf8');

@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let modalAssignees = [];
   let modalFonts = [];
   let draggingFontIndex = null;
-  let modalBgColor = 'auto';
+  let modalBgColor = 'none';
 
   const powerToggle = document.getElementById('powerToggle');
   const powerStatusDesc = document.getElementById('powerStatusDesc');
@@ -653,7 +653,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (openBgColorModalBtn && bgColorModal) {
     openBgColorModalBtn.addEventListener('click', () => {
-      modalBgColor = BetterJiraDB.normalizeBgColorSetting(currentSettings.sidebarBgColor || 'auto');
+      modalBgColor = BetterJiraDB.normalizeBgColorSetting(currentSettings.sidebarBgColor || 'none');
       renderBgColorModalState();
       bgColorModal.classList.remove('hidden');
     });
@@ -764,7 +764,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (bgColorPreview) {
-      const bgLabel = getBgPresetDisplayLabel(settings.sidebarBgColor || 'auto');
+      const bgLabel = getBgPresetDisplayLabel(settings.sidebarBgColor || 'none');
       bgColorPreview.textContent = bgLabel;
       bgColorPreview.title = bgLabel;
     }

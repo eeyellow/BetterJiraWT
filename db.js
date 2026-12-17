@@ -113,24 +113,24 @@ const BetterJiraDB = (() => {
    * @type {Array<{value: string, label: string, previewHex: string, desc: string}>}
    */
   const BG_COLOR_PRESETS = [
+    { value: 'none', label: '原生跟隨 Jira', previewHex: '#FFFFFF', desc: '維持 Jira 原生底色（不覆蓋）' },
     { value: 'auto', label: '自動護眼', previewHex: DEFAULT_EYE_CARE_BG, desc: '淺色主題自動套用護眼柔綠' },
     { value: '#EDF3EE', label: '護眼柔綠', previewHex: '#EDF3EE', desc: '經典柔霧豆沙綠' },
     { value: '#F4F1EA', label: '暖米紙色', previewHex: '#F4F1EA', desc: '類紙張柔和暖米白' },
     { value: '#EBF0F5', label: '霧藍灰', previewHex: '#EBF0F5', desc: '低刺眼冷色霧藍' },
     { value: '#EAECEF', label: '柔和灰', previewHex: '#EAECEF', desc: '中性護眼淺灰' },
-    { value: '#1E2329', label: '深邃護眼', previewHex: '#1E2329', desc: '低眩光深灰暗色' },
-    { value: 'none', label: '原生跟隨', previewHex: '#FFFFFF', desc: '維持 Jira 原生底色' }
+    { value: '#1E2329', label: '深邃護眼', previewHex: '#1E2329', desc: '低眩光深灰暗色' }
   ];
 
   /**
-   * 正規化底色設定值（支援 'auto'、'none' 或標準 6 碼 Hex 色碼）
+   * 正規化底色設定值（支援 'none'、'auto' 或標準 6 碼 Hex 色碼）
    * @param {string} raw - 原始底色設定
    * @returns {string}
    */
   function normalizeBgColorSetting(raw) {
-    if (typeof raw !== 'string') return 'auto';
+    if (typeof raw !== 'string') return 'none';
     const trimmed = raw.trim();
-    if (!trimmed) return 'auto';
+    if (!trimmed) return 'none';
     const lower = trimmed.toLowerCase();
     if (lower === 'auto' || lower === 'none') return lower;
     const hex3 = trimmed.match(/^#?([0-9a-fA-F]{3})$/);
@@ -142,7 +142,7 @@ const BetterJiraDB = (() => {
     if (hex6) {
       return `#${hex6[1]}`.toUpperCase();
     }
-    return 'auto';
+    return 'none';
   }
 
   function hexToRgb(hex) {
@@ -239,7 +239,7 @@ const BetterJiraDB = (() => {
     defaultSprint: '',
     customAssignees: [],
     sidebarFonts: [...DEFAULT_SIDEBAR_FONTS],
-    sidebarBgColor: 'auto',
+    sidebarBgColor: 'none',
     themeStyle: 'Default',
     enabled: true
   };

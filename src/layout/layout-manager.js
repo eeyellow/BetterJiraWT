@@ -15,7 +15,7 @@
     backlogUrl: '',
     defaultSprint: '',
     sidebarFonts: [],
-    sidebarBgColor: 'auto',
+    sidebarBgColor: 'none',
     themeStyle: 'Default',
     enabled: true
   };
