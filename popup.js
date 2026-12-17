@@ -39,7 +39,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   const assigneesCount = document.getElementById('assigneesCount');
   const assigneesPreview = document.getElementById('assigneesPreview');
 
+  const openFontsModalBtn = document.getElementById('openFontsModalBtn');
+  const fontsModal = document.getElementById('fontsModal');
+  const closeFontsModalBtn = document.getElementById('closeFontsModalBtn');
+  const saveFontsBtn = document.getElementById('saveFontsBtn');
+  const newFontNameInput = document.getElementById('newFontNameInput');
+  const addFontBtn = document.getElementById('addFontBtn');
+  const resetDefaultFontsBtn = document.getElementById('resetDefaultFontsBtn');
+  const fontsList = document.getElementById('fontsList');
+  const fontsCount = document.getElementById('fontsCount');
+  const fontsPreview = document.getElementById('fontsPreview');
+  const fontLivePreviewSample = document.getElementById('fontLivePreviewSample');
+
   let modalAssignees = [];
+  let modalFonts = [];
+  let draggingFontIndex = null;
 
   const powerToggle = document.getElementById('powerToggle');
   const powerStatusDesc = document.getElementById('powerStatusDesc');
@@ -285,6 +299,239 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // 1.4 左右側欄字型 Modal 開關、排序與手動新增互動
+  function moveFontItem(fromIdx, toIdx) {
+    if (
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= modalFonts.length ||
+      toIdx >= modalFonts.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+    const [moved] = modalFonts.splice(fromIdx, 1);
+    modalFonts.splice(toIdx, 0, moved);
+    renderModalFontsList();
+  }
+
+  function renderModalFontsList() {
+    if (!fontsList) return;
+    fontsList.innerHTML = '';
+    if (fontsCount) {
+      fontsCount.textContent = String(modalFonts.length);
+    }
+    if (fontLivePreviewSample) {
+      fontLivePreviewSample.style.fontFamily = BetterJiraDB.buildSidebarFontFamily(modalFonts);
+    }
+
+    if (modalFonts.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'assignees-empty-placeholder';
+      emptyEl.textContent = '目前清單為空，請手動加入字型或點擊「恢復預設」';
+      fontsList.appendChild(emptyEl);
+      return;
+    }
+
+    modalFonts.forEach((fontName, index) => {
+      const itemEl = document.createElement('div');
+      itemEl.className = 'font-item';
+      itemEl.draggable = true;
+      itemEl.dataset.index = String(index);
+
+      const leftEl = document.createElement('div');
+      leftEl.className = 'font-item-left';
+
+      const handleEl = document.createElement('span');
+      handleEl.className = 'font-drag-handle';
+      handleEl.textContent = '⋮⋮';
+      handleEl.title = '拖曳調整順序';
+
+      const orderEl = document.createElement('span');
+      orderEl.className = 'font-order-badge';
+      orderEl.textContent = String(index + 1);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'font-item-name';
+      nameEl.textContent = fontName;
+      nameEl.title = fontName;
+      nameEl.style.fontFamily = BetterJiraDB.buildSidebarFontFamily([fontName]);
+
+      leftEl.appendChild(handleEl);
+      leftEl.appendChild(orderEl);
+      leftEl.appendChild(nameEl);
+
+      const actionsEl = document.createElement('div');
+      actionsEl.className = 'font-item-actions';
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'font-move-btn';
+      upBtn.title = '上移優先順序';
+      upBtn.textContent = '↑';
+      upBtn.disabled = index === 0;
+      upBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moveFontItem(index, index - 1);
+      });
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'font-move-btn';
+      downBtn.title = '下移優先順序';
+      downBtn.textContent = '↓';
+      downBtn.disabled = index === modalFonts.length - 1;
+      downBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        moveFontItem(index, index + 1);
+      });
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'assignee-remove-btn';
+      removeBtn.title = '移除此字型';
+      removeBtn.textContent = '✕';
+      removeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        modalFonts.splice(index, 1);
+        renderModalFontsList();
+      });
+
+      actionsEl.appendChild(upBtn);
+      actionsEl.appendChild(downBtn);
+      actionsEl.appendChild(removeBtn);
+
+      itemEl.addEventListener('dragstart', (e) => {
+        draggingFontIndex = index;
+        itemEl.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(index));
+        }
+      });
+
+      itemEl.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) {
+          e.dataTransfer.dropEffect = 'move';
+        }
+        if (draggingFontIndex !== null && draggingFontIndex !== index) {
+          itemEl.classList.add('is-drag-over');
+        }
+      });
+
+      itemEl.addEventListener('dragleave', () => {
+        itemEl.classList.remove('is-drag-over');
+      });
+
+      itemEl.addEventListener('drop', (e) => {
+        e.preventDefault();
+        itemEl.classList.remove('is-drag-over');
+        if (draggingFontIndex !== null && draggingFontIndex !== index) {
+          moveFontItem(draggingFontIndex, index);
+        }
+        draggingFontIndex = null;
+      });
+
+      itemEl.addEventListener('dragend', () => {
+        draggingFontIndex = null;
+        itemEl.classList.remove('is-dragging');
+        fontsList.querySelectorAll('.font-item').forEach((el) => {
+          el.classList.remove('is-drag-over');
+        });
+      });
+
+      itemEl.appendChild(leftEl);
+      itemEl.appendChild(actionsEl);
+      fontsList.appendChild(itemEl);
+    });
+  }
+
+  function handleAddNewFont() {
+    if (!newFontNameInput) return;
+    const raw = (newFontNameInput.value || '').trim();
+    const parsed = BetterJiraDB.normalizeSidebarFonts(raw);
+    if (parsed.length === 0) {
+      newFontNameInput.focus();
+      return;
+    }
+
+    const existingLower = new Set(modalFonts.map((f) => f.toLowerCase()));
+    const toInsert = [];
+    const duplicates = [];
+
+    parsed.forEach((fontName) => {
+      if (existingLower.has(fontName.toLowerCase())) {
+        duplicates.push(fontName);
+      } else {
+        existingLower.add(fontName.toLowerCase());
+        toInsert.push(fontName);
+      }
+    });
+
+    if (toInsert.length > 0) {
+      modalFonts = [...toInsert, ...modalFonts];
+      setStatusMessage(`已將「${toInsert.join('、')}」加入字型最優先位置`);
+    } else if (duplicates.length > 0) {
+      setStatusMessage(`字型「${duplicates[0]}」已在清單中`);
+    }
+
+    newFontNameInput.value = '';
+    newFontNameInput.focus();
+    renderModalFontsList();
+  }
+
+  if (openFontsModalBtn && fontsModal) {
+    openFontsModalBtn.addEventListener('click', () => {
+      const savedFonts = Array.isArray(currentSettings.sidebarFonts) && currentSettings.sidebarFonts.length > 0
+        ? currentSettings.sidebarFonts
+        : BetterJiraDB.DEFAULT_SIDEBAR_FONTS;
+      modalFonts = BetterJiraDB.normalizeSidebarFonts(savedFonts);
+      renderModalFontsList();
+      fontsModal.classList.remove('hidden');
+      if (newFontNameInput) newFontNameInput.focus();
+    });
+
+    const closeFontsModal = () => {
+      fontsModal.classList.add('hidden');
+    };
+
+    if (closeFontsModalBtn) closeFontsModalBtn.addEventListener('click', closeFontsModal);
+
+    if (addFontBtn) {
+      addFontBtn.addEventListener('click', handleAddNewFont);
+    }
+
+    if (newFontNameInput) {
+      newFontNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAddNewFont();
+        }
+      });
+    }
+
+    if (resetDefaultFontsBtn) {
+      resetDefaultFontsBtn.addEventListener('click', () => {
+        modalFonts = [...BetterJiraDB.DEFAULT_SIDEBAR_FONTS];
+        renderModalFontsList();
+        setStatusMessage('已恢復為預設字型優先順序（尚未儲存）');
+      });
+    }
+
+    if (saveFontsBtn) {
+      saveFontsBtn.addEventListener('click', async () => {
+        const normalized = BetterJiraDB.normalizeSidebarFonts(modalFonts);
+        const fontsToSave = normalized.length > 0 ? normalized : [...BetterJiraDB.DEFAULT_SIDEBAR_FONTS];
+        currentSettings = await BetterJiraDB.saveSetting('sidebarFonts', fontsToSave);
+        renderUI(currentSettings);
+        notifyActiveTabs(currentSettings);
+        setStatusMessage(`已儲存「左右側欄字型」設定 (共 ${fontsToSave.length} 項)`);
+        closeFontsModal();
+      });
+    }
+  }
+
   function updateBrowserActionIcon(enabled = true, backlogUrl = '') {
     const isEnabled = enabled !== false;
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
@@ -341,6 +588,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         assigneesPreview.textContent = '尚未設定人員 (點擊設定)';
         assigneesPreview.title = '';
       }
+    }
+
+    if (fontsPreview) {
+      const fonts = Array.isArray(settings.sidebarFonts) && settings.sidebarFonts.length > 0
+        ? settings.sidebarFonts
+        : BetterJiraDB.DEFAULT_SIDEBAR_FONTS;
+      const topTwo = fonts.slice(0, 2).join('、');
+      fontsPreview.textContent = fonts.length > 2 ? `${topTwo} 等 ${fonts.length} 項` : `${topTwo} (${fonts.length} 項)`;
+      fontsPreview.title = fonts.join(', ');
     }
 
     updateBrowserActionIcon(isEnabled, backlogUrl);

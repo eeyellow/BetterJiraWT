@@ -76,6 +76,18 @@
             </div>
             <span class="submenu-arrow">›</span>
           </button>
+
+          <!-- 1.4 左右側欄字型 -->
+          <button class="submenu-item" id="openFontsModalBtn" type="button">
+            <div class="submenu-item-main">
+              <span class="submenu-index">1.4</span>
+              <div class="submenu-text">
+                <span class="submenu-label">左右側欄字型</span>
+                <span class="submenu-preview" id="fontsPreview">預設 14 項字型</span>
+              </div>
+            </div>
+            <span class="submenu-arrow">›</span>
+          </button>
         </div>
       </div>
     </main>
@@ -190,6 +202,51 @@
 
           <p class="helper-text">
             設定的人員資料儲存於前端 IndexedDB。看板頂部自製工具列中的「經辦人」將以這些成員為基礎進行比對與篩選。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 彈出視窗 1.4：設定 - 左右側欄字型 -->
+    <div class="modal-overlay hidden" id="fontsModal">
+      <div class="modal-card modal-card-large">
+        <div class="modal-header">
+          <h2>設定 - 左右側欄字型</h2>
+          <div class="modal-header-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="saveFontsBtn">儲存設定</button>
+            <button class="close-btn" id="closeFontsModalBtn" type="button" aria-label="關閉">✕</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <label for="newFontNameInput" class="input-label">手動加入字型名稱（新增後會放在最優先）：</label>
+          <div class="font-input-row">
+            <input
+              type="text"
+              id="newFontNameInput"
+              class="assignee-input"
+              placeholder="例：Fira Code 或 思源等寬"
+              autocomplete="off"
+            />
+            <button type="button" class="btn btn-primary btn-sm font-add-btn" id="addFontBtn">加入</button>
+          </div>
+
+          <div class="font-preview-box" id="fontLivePreview">
+            <div class="font-preview-label">即時字型預覽（依下方順序優先套用）</div>
+            <div class="font-preview-sample" id="fontLivePreviewSample">PROJ-412 進行中衝刺 · 12 / 24 pts</div>
+          </div>
+
+          <div class="assignees-list-container">
+            <div class="assignees-list-header">
+              <span>字型優先順序 (<span id="fontsCount">0</span>)</span>
+              <button type="button" class="link-btn" id="resetDefaultFontsBtn">恢復預設</button>
+            </div>
+            <div class="fonts-list" id="fontsList">
+              <!-- 動態生成可拖曳與上下調整順序之字型項目 -->
+            </div>
+          </div>
+
+          <p class="helper-text">
+            可拖曳項目或使用「↑ / ↓」調整順序，排在越上方越優先套用。設定儲存於 IndexedDB 並即時同步至 Jira 頁面。
           </p>
         </div>
       </div>

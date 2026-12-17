@@ -4732,6 +4732,80 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 左右側欄統一使用等寬字體與 tabular-nums 樣式檢查通過！');
   }
 
+  console.log('--- 測試 43: Popup 擴充套件 Panel 左右側欄字型設定、排序、手動新增與同步檢查 ---');
+  {
+    const db = global.BetterJiraDB;
+    assert(Array.isArray(db.DEFAULT_SIDEBAR_FONTS), 'DEFAULT_SIDEBAR_FONTS 應為陣列');
+    assert.strictEqual(db.DEFAULT_SIDEBAR_FONTS.length, 14, 'DEFAULT_SIDEBAR_FONTS 應預設包含 14 種字型');
+    assert.strictEqual(db.DEFAULT_SIDEBAR_FONTS[0], 'JetBrains Mono', '預設第一順位字型應為 JetBrains Mono');
+    assert.strictEqual(db.DEFAULT_SIDEBAR_FONTS[13], 'monospace', '預設最後順位應為 monospace');
+    assert.deepStrictEqual(db.DEFAULT_SETTINGS.sidebarFonts, db.DEFAULT_SIDEBAR_FONTS, 'DEFAULT_SETTINGS.sidebarFonts 應等於預設字型清單');
+
+    // 1. 測試 normalizeSidebarFonts 與 buildSidebarFontFamily
+    const normalized43 = db.normalizeSidebarFonts(`'Fira Code', "JetBrains Mono", fira code;{}, Menlo`);
+    assert.deepStrictEqual(normalized43, ['Fira Code', 'JetBrains Mono', 'Menlo'], 'normalizeSidebarFonts 應清理引號、不安全字元並忽略大小寫去重');
+    const built43 = db.buildSidebarFontFamily(['Fira Code', 'ui-monospace', 'Menlo', 'monospace']);
+    assert.strictEqual(built43, "'Fira Code', ui-monospace, Menlo, monospace", 'buildSidebarFontFamily 應正確引號化自訂字型並保留泛型字型關鍵字');
+
+    // 2. 測試預設與自訂字型儲存與讀取
+    const initialSettings43 = await db.getSettings();
+    assert.deepStrictEqual(initialSettings43.sidebarFonts, db.DEFAULT_SIDEBAR_FONTS, '初次讀取應回傳預設 14 種字型');
+
+    const customOrder43 = ['Fira Code', 'PingFang TC', ...db.DEFAULT_SIDEBAR_FONTS.filter((f) => f !== 'PingFang TC')];
+    const savedSettings43 = await db.saveSetting('sidebarFonts', customOrder43);
+    assert.deepStrictEqual(savedSettings43.sidebarFonts, customOrder43, 'saveSetting 應正確儲存並回傳調整後之字型順序');
+
+    // 3. 測試 LayoutManager 套用與拆除 --bjwt-sidebar-font CSS 變數
+    const prevDocEl = global.document.documentElement;
+    const styleStore43 = new Map();
+    global.document.documentElement = {
+      setAttribute: () => {},
+      removeAttribute: () => {},
+      appendChild: () => {},
+      style: {
+        setProperty: (k, v) => styleStore43.set(k, v),
+        removeProperty: (k) => styleStore43.delete(k)
+      }
+    };
+    const { LayoutManager } = BetterJira;
+    const prevSettings43 = LayoutManager.getCurrentSettings();
+    LayoutManager.setCurrentSettings(savedSettings43);
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    assert.strictEqual(
+      styleStore43.get('--bjwt-sidebar-font'),
+      db.buildSidebarFontFamily(customOrder43),
+      'applyThemeAndLayout(true) 應將自訂字型清單設定至 --bjwt-sidebar-font'
+    );
+    LayoutManager.applyThemeAndLayout(false, 'Default');
+    assert(!styleStore43.has('--bjwt-sidebar-font'), 'applyThemeAndLayout(false) 應移除 --bjwt-sidebar-font 變數');
+    LayoutManager.setCurrentSettings(prevSettings43);
+    global.document.documentElement = prevDocEl;
+
+    // 恢復預設字型避免影響環境
+    await db.saveSetting('sidebarFonts', db.DEFAULT_SIDEBAR_FONTS);
+
+    // 4. 檢查 popup.html, popup.css, popup.js, content.js 結構完整性
+    const popupHtml43 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.html'), 'utf8');
+    const popupCss43 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.css'), 'utf8');
+    const popupJs43 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.js'), 'utf8');
+    const contentJs43 = fs.readFileSync(path.resolve(__dirname, '..', 'content.js'), 'utf8');
+
+    assert(popupHtml43.includes('id="openFontsModalBtn"'), 'popup.html 應包含開啟字型設定按鈕');
+    assert(popupHtml43.includes('id="fontsPreview"'), 'popup.html 應包含字型預覽文字');
+    assert(popupHtml43.includes('id="fontsModal"'), 'popup.html 應包含字型設定彈窗');
+    assert(popupHtml43.includes('id="newFontNameInput"'), 'popup.html 應包含手動輸入字型名稱欄');
+    assert(popupHtml43.includes('id="addFontBtn"'), 'popup.html 應包含加入字型按鈕');
+    assert(popupHtml43.includes('id="fontsList"'), 'popup.html 應包含字型順序列表');
+    assert(popupHtml43.includes('id="resetDefaultFontsBtn"'), 'popup.html 應包含恢復預設字型按鈕');
+    assert(popupHtml43.includes('id="saveFontsBtn"'), 'popup.html 應包含儲存字型按鈕');
+
+    assert(popupCss43.includes('.fonts-list') && popupCss43.includes('.font-item') && popupCss43.includes('.font-move-btn'), 'popup.css 應包含字型列表與排序按鈕樣式');
+    assert(popupJs43.includes('moveFontItem') && popupJs43.includes('handleAddNewFont') && popupJs43.includes('sidebarFonts'), 'popup.js 應包含字型排序、手動新增與儲存同步邏輯');
+    assert(contentJs43.includes('changes.sidebarFonts'), 'content.js 應監聽 chrome.storage sidebarFonts 變更並即時套用');
+
+    console.log('✓ Popup 擴充套件 Panel 左右側欄字型設定、排序、手動新增與同步檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

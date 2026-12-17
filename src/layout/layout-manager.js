@@ -14,6 +14,7 @@
   let currentSettings = {
     backlogUrl: '',
     defaultSprint: '',
+    sidebarFonts: [],
     themeStyle: 'Default',
     enabled: true
   };
@@ -769,6 +770,37 @@
   }
 
   /**
+   * 依使用者設定之字型優先順序，動態更新頁面根節點的 `--bjwt-sidebar-font` CSS 變數
+   *
+   * @param {boolean} matched - 雙欄排版是否啟用
+   */
+  function applySidebarFontSetting(matched) {
+    if (typeof document === 'undefined' || !document.documentElement || !document.documentElement.style) {
+      return;
+    }
+    const root = document.documentElement;
+    if (!matched) {
+      if (typeof root.style.removeProperty === 'function') {
+        root.style.removeProperty('--bjwt-sidebar-font');
+      }
+      return;
+    }
+
+    const db =
+      (typeof window !== 'undefined' && window.BetterJiraDB) ||
+      (typeof global !== 'undefined' && global.BetterJiraDB);
+    const fonts = currentSettings && Array.isArray(currentSettings.sidebarFonts) ? currentSettings.sidebarFonts : [];
+    if (db && typeof db.buildSidebarFontFamily === 'function' && fonts.length > 0) {
+      const fontFamily = db.buildSidebarFontFamily(fonts);
+      if (typeof root.style.setProperty === 'function') {
+        root.style.setProperty('--bjwt-sidebar-font', fontFamily);
+      }
+    } else if (typeof root.style.removeProperty === 'function') {
+      root.style.removeProperty('--bjwt-sidebar-font');
+    }
+  }
+
+  /**
    * 套用選定主題樣式屬性，並建構或拆除雙欄排版
    *
    * @param {boolean} matched - 當前網址是否匹配設定網址
@@ -786,6 +818,7 @@
         document.body.removeAttribute(THEME_ATTR);
         document.body.removeAttribute(LAYOUT_ACTIVE_ATTR);
       }
+      applySidebarFontSetting(false);
       teardownTwoColumnBacklogLayout();
       return;
     }
@@ -797,6 +830,8 @@
       document.body.setAttribute(THEME_ATTR, activeStyle);
       document.body.setAttribute(LAYOUT_ACTIVE_ATTR, 'two-column');
     }
+
+    applySidebarFontSetting(true);
 
     const sprintsHost = applyTwoColumnBacklogLayout();
     if (IssueModalComponent) {
