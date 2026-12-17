@@ -51,9 +51,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   const fontsPreview = document.getElementById('fontsPreview');
   const fontLivePreviewSample = document.getElementById('fontLivePreviewSample');
 
+  const openBgColorModalBtn = document.getElementById('openBgColorModalBtn');
+  const bgColorModal = document.getElementById('bgColorModal');
+  const closeBgColorModalBtn = document.getElementById('closeBgColorModalBtn');
+  const saveBgColorBtn = document.getElementById('saveBgColorBtn');
+  const bgPresetList = document.getElementById('bgPresetList');
+  const bgColorPicker = document.getElementById('bgColorPicker');
+  const bgColorHexInput = document.getElementById('bgColorHexInput');
+  const applyCustomBgColorBtn = document.getElementById('applyCustomBgColorBtn');
+  const bgColorPreview = document.getElementById('bgColorPreview');
+  const bgColorLivePreview = document.getElementById('bgColorLivePreview');
+  const bgPreviewHeader = document.getElementById('bgPreviewHeader');
+  const bgPreviewBody = document.getElementById('bgPreviewBody');
+  const bgPreviewCard = document.getElementById('bgPreviewCard');
+  const bgPreviewKey = document.getElementById('bgPreviewKey');
+  const bgPreviewText = document.getElementById('bgPreviewText');
+
   let modalAssignees = [];
   let modalFonts = [];
   let draggingFontIndex = null;
+  let modalBgColor = 'auto';
 
   const powerToggle = document.getElementById('powerToggle');
   const powerStatusDesc = document.getElementById('powerStatusDesc');
@@ -532,6 +549,153 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // 1.5 畫面底色 (護眼/自訂底色) Modal 開關與互動
+  function getBgPresetDisplayLabel(bgValue) {
+    const normalized = BetterJiraDB.normalizeBgColorSetting(bgValue);
+    const preset = (BetterJiraDB.BG_COLOR_PRESETS || []).find(
+      (p) => p.value.toLowerCase() === normalized.toLowerCase()
+    );
+    if (preset) {
+      if (preset.value === 'auto') return `自動護眼 (${BetterJiraDB.DEFAULT_EYE_CARE_BG})`;
+      if (preset.value === 'none') return '原生跟隨 Jira（不覆蓋）';
+      return `${preset.label} (${preset.value})`;
+    }
+    return `自訂底色 (${normalized})`;
+  }
+
+  function renderBgColorModalState() {
+    const normalized = BetterJiraDB.normalizeBgColorSetting(modalBgColor);
+    const effectiveHex =
+      normalized === 'auto'
+        ? BetterJiraDB.DEFAULT_EYE_CARE_BG
+        : normalized === 'none'
+        ? '#FFFFFF'
+        : normalized;
+
+    if (bgColorPicker) {
+      bgColorPicker.value = effectiveHex;
+    }
+    if (bgColorHexInput) {
+      bgColorHexInput.value = normalized === 'auto' || normalized === 'none' ? effectiveHex : normalized;
+    }
+
+    if (bgPresetList) {
+      bgPresetList.innerHTML = '';
+      (BetterJiraDB.BG_COLOR_PRESETS || []).forEach((preset) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = preset.value.toLowerCase() === normalized.toLowerCase();
+        btn.className = `bg-preset-btn ${isActive ? 'is-active' : ''}`;
+        btn.title = preset.desc || preset.label;
+
+        const swatch = document.createElement('span');
+        swatch.className = 'bg-preset-swatch';
+        swatch.style.background = preset.previewHex;
+
+        const info = document.createElement('span');
+        info.className = 'bg-preset-info';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'bg-preset-name';
+        nameEl.textContent = preset.label;
+
+        const codeEl = document.createElement('span');
+        codeEl.className = 'bg-preset-code';
+        codeEl.textContent =
+          preset.value === 'auto' ? '淺色自動' : preset.value === 'none' ? '不覆蓋' : preset.value;
+
+        info.appendChild(nameEl);
+        info.appendChild(codeEl);
+        btn.appendChild(swatch);
+        btn.appendChild(info);
+
+        btn.addEventListener('click', () => {
+          modalBgColor = preset.value;
+          renderBgColorModalState();
+        });
+
+        bgPresetList.appendChild(btn);
+      });
+    }
+
+    if (bgColorLivePreview && bgPreviewHeader && bgPreviewBody && bgPreviewCard && bgPreviewKey && bgPreviewText) {
+      const palette = BetterJiraDB.buildBgPalette(effectiveHex);
+      bgColorLivePreview.style.borderColor = palette.border;
+      bgPreviewHeader.style.background = palette.raised;
+      bgPreviewHeader.style.borderBottomColor = palette.border;
+      bgPreviewHeader.style.color = palette.text;
+      bgPreviewBody.style.background = palette.sunken;
+      bgPreviewCard.style.background = palette.surface;
+      bgPreviewCard.style.borderColor = palette.border;
+      bgPreviewKey.style.color = palette.textSubtle;
+      bgPreviewText.style.color = palette.text;
+      bgPreviewText.textContent =
+        normalized === 'none'
+          ? '維持 Jira 原生底色（不覆蓋）'
+          : normalized === 'auto'
+          ? `淺色主題自動套用護眼底色 (${effectiveHex})`
+          : `套用底色 ${effectiveHex}（左右側欄與卡片視窗）`;
+    }
+  }
+
+  function applyCustomHexFromInput() {
+    if (!bgColorHexInput) return;
+    const raw = (bgColorHexInput.value || '').trim();
+    const isHex = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(raw);
+    if (!isHex) {
+      setStatusMessage('請輸入有效的 6 碼 Hex 色碼，例如 #EDF3EE');
+      bgColorHexInput.focus();
+      return;
+    }
+    modalBgColor = BetterJiraDB.normalizeBgColorSetting(raw);
+    renderBgColorModalState();
+  }
+
+  if (openBgColorModalBtn && bgColorModal) {
+    openBgColorModalBtn.addEventListener('click', () => {
+      modalBgColor = BetterJiraDB.normalizeBgColorSetting(currentSettings.sidebarBgColor || 'auto');
+      renderBgColorModalState();
+      bgColorModal.classList.remove('hidden');
+    });
+
+    const closeBgColorModal = () => {
+      bgColorModal.classList.add('hidden');
+    };
+
+    if (closeBgColorModalBtn) closeBgColorModalBtn.addEventListener('click', closeBgColorModal);
+
+    if (bgColorPicker) {
+      bgColorPicker.addEventListener('input', () => {
+        modalBgColor = BetterJiraDB.normalizeBgColorSetting(bgColorPicker.value);
+        renderBgColorModalState();
+      });
+    }
+
+    if (applyCustomBgColorBtn) {
+      applyCustomBgColorBtn.addEventListener('click', applyCustomHexFromInput);
+    }
+
+    if (bgColorHexInput) {
+      bgColorHexInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyCustomHexFromInput();
+        }
+      });
+    }
+
+    if (saveBgColorBtn) {
+      saveBgColorBtn.addEventListener('click', async () => {
+        const toSave = BetterJiraDB.normalizeBgColorSetting(modalBgColor);
+        currentSettings = await BetterJiraDB.saveSetting('sidebarBgColor', toSave);
+        renderUI(currentSettings);
+        notifyActiveTabs(currentSettings);
+        setStatusMessage(`已儲存「畫面底色」：${getBgPresetDisplayLabel(toSave)}`);
+        closeBgColorModal();
+      });
+    }
+  }
+
   function updateBrowserActionIcon(enabled = true, backlogUrl = '') {
     const isEnabled = enabled !== false;
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
@@ -597,6 +761,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const topTwo = fonts.slice(0, 2).join('、');
       fontsPreview.textContent = fonts.length > 2 ? `${topTwo} 等 ${fonts.length} 項` : `${topTwo} (${fonts.length} 項)`;
       fontsPreview.title = fonts.join(', ');
+    }
+
+    if (bgColorPreview) {
+      const bgLabel = getBgPresetDisplayLabel(settings.sidebarBgColor || 'auto');
+      bgColorPreview.textContent = bgLabel;
+      bgColorPreview.title = bgLabel;
     }
 
     updateBrowserActionIcon(isEnabled, backlogUrl);

@@ -106,15 +106,140 @@ const BetterJiraDB = (() => {
       .join(', ');
   }
 
+  const DEFAULT_EYE_CARE_BG = '#EDF3EE';
+
+  /**
+   * 內建護眼與常用底色預設選項
+   * @type {Array<{value: string, label: string, previewHex: string, desc: string}>}
+   */
+  const BG_COLOR_PRESETS = [
+    { value: 'auto', label: '自動護眼', previewHex: DEFAULT_EYE_CARE_BG, desc: '淺色主題自動套用護眼柔綠' },
+    { value: '#EDF3EE', label: '護眼柔綠', previewHex: '#EDF3EE', desc: '經典柔霧豆沙綠' },
+    { value: '#F4F1EA', label: '暖米紙色', previewHex: '#F4F1EA', desc: '類紙張柔和暖米白' },
+    { value: '#EBF0F5', label: '霧藍灰', previewHex: '#EBF0F5', desc: '低刺眼冷色霧藍' },
+    { value: '#EAECEF', label: '柔和灰', previewHex: '#EAECEF', desc: '中性護眼淺灰' },
+    { value: '#1E2329', label: '深邃護眼', previewHex: '#1E2329', desc: '低眩光深灰暗色' },
+    { value: 'none', label: '原生跟隨', previewHex: '#FFFFFF', desc: '維持 Jira 原生底色' }
+  ];
+
+  /**
+   * 正規化底色設定值（支援 'auto'、'none' 或標準 6 碼 Hex 色碼）
+   * @param {string} raw - 原始底色設定
+   * @returns {string}
+   */
+  function normalizeBgColorSetting(raw) {
+    if (typeof raw !== 'string') return 'auto';
+    const trimmed = raw.trim();
+    if (!trimmed) return 'auto';
+    const lower = trimmed.toLowerCase();
+    if (lower === 'auto' || lower === 'none') return lower;
+    const hex3 = trimmed.match(/^#?([0-9a-fA-F]{3})$/);
+    if (hex3) {
+      const [r, g, b] = hex3[1].split('');
+      return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+    }
+    const hex6 = trimmed.match(/^#?([0-9a-fA-F]{6})$/);
+    if (hex6) {
+      return `#${hex6[1]}`.toUpperCase();
+    }
+    return 'auto';
+  }
+
+  function hexToRgb(hex) {
+    const clean = normalizeBgColorSetting(hex);
+    if (!clean.startsWith('#') || clean.length !== 7) {
+      return { r: 237, g: 243, b: 238 };
+    }
+    return {
+      r: parseInt(clean.slice(1, 3), 16),
+      g: parseInt(clean.slice(3, 5), 16),
+      b: parseInt(clean.slice(5, 7), 16)
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+    return (
+      '#' +
+      [clamp(r), clamp(g), clamp(b)]
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('')
+        .toUpperCase()
+    );
+  }
+
+  function mixHex(hexA, hexB, weightB) {
+    const a = hexToRgb(hexA);
+    const b = hexToRgb(hexB);
+    const w = Math.max(0, Math.min(1, Number(weightB) || 0));
+    return rgbToHex(
+      a.r + (b.r - a.r) * w,
+      a.g + (b.g - a.g) * w,
+      a.b + (b.b - a.b) * w
+    );
+  }
+
+  /**
+   * 依據基礎底色推導完整的層次調色盤（確保不刺眼且文字具備高對比）
+   * @param {string} baseHex - 基礎色碼 (#RRGGBB)
+   * @returns {{base: string, tone: 'light'|'dark', surface: string, raised: string, sunken: string, overlay: string, hovered: string, input: string, border: string, borderBold: string, neutral: string, selected: string, text: string, textSubtle: string, textSubtlest: string}}
+   */
+  function buildBgPalette(baseHex) {
+    const normalized = normalizeBgColorSetting(baseHex);
+    const base = normalized.startsWith('#') ? normalized : DEFAULT_EYE_CARE_BG;
+    const { r, g, b } = hexToRgb(base);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    const isLight = lum >= 0.48;
+
+    if (isLight) {
+      return {
+        base,
+        tone: 'light',
+        surface: base,
+        raised: mixHex(base, '#000000', 0.03),
+        sunken: mixHex(base, '#000000', 0.065),
+        overlay: base,
+        hovered: mixHex(base, '#000000', 0.075),
+        input: mixHex(base, '#FFFFFF', 0.16),
+        border: mixHex(base, '#000000', 0.15),
+        borderBold: mixHex(base, '#000000', 0.28),
+        neutral: mixHex(base, '#000000', 0.09),
+        selected: mixHex(base, '#0C66E4', 0.13),
+        text: '#172B4D',
+        textSubtle: '#44546F',
+        textSubtlest: '#626F86'
+      };
+    }
+
+    return {
+      base,
+      tone: 'dark',
+      surface: base,
+      raised: mixHex(base, '#FFFFFF', 0.045),
+      sunken: mixHex(base, '#000000', 0.18),
+      overlay: mixHex(base, '#FFFFFF', 0.055),
+      hovered: mixHex(base, '#FFFFFF', 0.085),
+      input: mixHex(base, '#000000', 0.12),
+      border: mixHex(base, '#FFFFFF', 0.14),
+      borderBold: mixHex(base, '#FFFFFF', 0.26),
+      neutral: mixHex(base, '#FFFFFF', 0.10),
+      selected: mixHex(base, '#579DFF', 0.20),
+      text: '#DEE4EA',
+      textSubtle: '#9FADBC',
+      textSubtlest: '#8C9BAB'
+    };
+  }
+
   /**
    * 預設擴充功能設定物件
-   * @type {{backlogUrl: string, defaultSprint: string, customAssignees: Array<{name: string, email: string}>, sidebarFonts: string[], themeStyle: string, enabled: boolean}}
+   * @type {{backlogUrl: string, defaultSprint: string, customAssignees: Array<{name: string, email: string}>, sidebarFonts: string[], sidebarBgColor: string, themeStyle: string, enabled: boolean}}
    */
   const DEFAULT_SETTINGS = {
     backlogUrl: '',
     defaultSprint: '',
     customAssignees: [],
     sidebarFonts: [...DEFAULT_SIDEBAR_FONTS],
+    sidebarBgColor: 'auto',
     themeStyle: 'Default',
     enabled: true
   };
@@ -221,14 +346,15 @@ const BetterJiraDB = (() => {
    * @returns {Promise<{backlogUrl: string, defaultSprint: string, customAssignees: Array<{name: string, email: string}>, sidebarFonts: string[], themeStyle: string, enabled: boolean}>}
    */
   async function getSettings() {
-    const [idbBacklogUrl, idbDefaultSprint, idbCustomAssignees, idbSidebarFonts, idbThemeStyle, idbEnabled, extStorage] = await Promise.all([
+    const [idbBacklogUrl, idbDefaultSprint, idbCustomAssignees, idbSidebarFonts, idbSidebarBgColor, idbThemeStyle, idbEnabled, extStorage] = await Promise.all([
       idbGet('backlogUrl'),
       idbGet('defaultSprint'),
       idbGet('customAssignees'),
       idbGet('sidebarFonts'),
+      idbGet('sidebarBgColor'),
       idbGet('themeStyle'),
       idbGet('enabled'),
-      storageGet(['backlogUrl', 'defaultSprint', 'customAssignees', 'sidebarFonts', 'themeStyle', 'enabled'])
+      storageGet(['backlogUrl', 'defaultSprint', 'customAssignees', 'sidebarFonts', 'sidebarBgColor', 'themeStyle', 'enabled'])
     ]);
 
     const backlogUrl =
@@ -260,6 +386,13 @@ const BetterJiraDB = (() => {
         ? normalizedStorageFonts
         : [...DEFAULT_SIDEBAR_FONTS];
 
+    const sidebarBgColor =
+      idbSidebarBgColor !== undefined
+        ? normalizeBgColorSetting(idbSidebarBgColor)
+        : extStorage.sidebarBgColor !== undefined
+        ? normalizeBgColorSetting(extStorage.sidebarBgColor)
+        : DEFAULT_SETTINGS.sidebarBgColor;
+
     const themeStyle =
       idbThemeStyle !== undefined
         ? idbThemeStyle
@@ -287,6 +420,9 @@ const BetterJiraDB = (() => {
     if (idbSidebarFonts === undefined && sidebarFonts.length > 0) {
       await idbSet('sidebarFonts', sidebarFonts);
     }
+    if (idbSidebarBgColor === undefined) {
+      await idbSet('sidebarBgColor', sidebarBgColor);
+    }
     if (idbThemeStyle === undefined && themeStyle) {
       await idbSet('themeStyle', themeStyle);
     }
@@ -302,6 +438,9 @@ const BetterJiraDB = (() => {
     if (extStorage.sidebarFonts === undefined && sidebarFonts.length > 0) {
       storageBackfill.sidebarFonts = sidebarFonts;
     }
+    if (extStorage.sidebarBgColor === undefined) {
+      storageBackfill.sidebarBgColor = sidebarBgColor;
+    }
     if (extStorage.enabled === undefined) {
       storageBackfill.enabled = enabled;
     }
@@ -309,19 +448,22 @@ const BetterJiraDB = (() => {
       await storageSet(storageBackfill);
     }
 
-    return { backlogUrl, defaultSprint, customAssignees, sidebarFonts, themeStyle, enabled };
+    return { backlogUrl, defaultSprint, customAssignees, sidebarFonts, sidebarBgColor, themeStyle, enabled };
   }
 
   /**
    * 儲存單一設定值並同步至 IndexedDB 與 chrome.storage.local
    * @param {string} key - 設定鍵名
    * @param {*} value - 設定數值
-   * @returns {Promise<{backlogUrl: string, defaultSprint: string, customAssignees: Array<{name: string, email: string}>, sidebarFonts: string[], themeStyle: string, enabled: boolean}>} 更新後之全域設定
+   * @returns {Promise<{backlogUrl: string, defaultSprint: string, customAssignees: Array<{name: string, email: string}>, sidebarFonts: string[], sidebarBgColor: string, themeStyle: string, enabled: boolean}>} 更新後之全域設定
    */
   async function saveSetting(key, value) {
-    const normalizedValue = key === 'sidebarFonts'
-      ? (normalizeSidebarFonts(value).length > 0 ? normalizeSidebarFonts(value) : [...DEFAULT_SIDEBAR_FONTS])
-      : value;
+    let normalizedValue = value;
+    if (key === 'sidebarFonts') {
+      normalizedValue = normalizeSidebarFonts(value).length > 0 ? normalizeSidebarFonts(value) : [...DEFAULT_SIDEBAR_FONTS];
+    } else if (key === 'sidebarBgColor') {
+      normalizedValue = normalizeBgColorSetting(value);
+    }
     await Promise.all([
       idbSet(key, normalizedValue),
       storageSet({ [key]: normalizedValue })
@@ -349,6 +491,9 @@ const BetterJiraDB = (() => {
       const normalized = normalizeSidebarFonts(settingsObj.sidebarFonts);
       tasks.push(idbSet('sidebarFonts', normalized.length > 0 ? normalized : [...DEFAULT_SIDEBAR_FONTS]));
     }
+    if (settingsObj.sidebarBgColor !== undefined) {
+      tasks.push(idbSet('sidebarBgColor', normalizeBgColorSetting(settingsObj.sidebarBgColor)));
+    }
     if (settingsObj.themeStyle !== undefined) {
       tasks.push(idbSet('themeStyle', settingsObj.themeStyle));
     }
@@ -374,7 +519,11 @@ const BetterJiraDB = (() => {
     getStyleLabel,
     normalizeSidebarFonts,
     buildSidebarFontFamily,
+    normalizeBgColorSetting,
+    buildBgPalette,
     DEFAULT_SIDEBAR_FONTS,
+    DEFAULT_EYE_CARE_BG,
+    BG_COLOR_PRESETS,
     STYLE_LABELS,
     DEFAULT_SETTINGS
   };

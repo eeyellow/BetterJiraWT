@@ -88,6 +88,18 @@
             </div>
             <span class="submenu-arrow">›</span>
           </button>
+
+          <!-- 1.5 畫面底色 -->
+          <button class="submenu-item" id="openBgColorModalBtn" type="button">
+            <div class="submenu-item-main">
+              <span class="submenu-index">1.5</span>
+              <div class="submenu-text">
+                <span class="submenu-label">畫面底色</span>
+                <span class="submenu-preview" id="bgColorPreview">自動護眼（淺色主題自動套用）</span>
+              </div>
+            </div>
+            <span class="submenu-arrow">›</span>
+          </button>
         </div>
       </div>
     </main>
@@ -247,6 +259,62 @@
 
           <p class="helper-text">
             可拖曳項目或使用「↑ / ↓」調整順序，排在越上方越優先套用。設定儲存於 IndexedDB 並即時同步至 Jira 頁面。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 彈出視窗 1.5：設定 - 畫面底色 (護眼/自訂底色) -->
+    <div class="modal-overlay hidden" id="bgColorModal">
+      <div class="modal-card modal-card-large">
+        <div class="modal-header">
+          <h2>設定 - 畫面底色</h2>
+          <div class="modal-header-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="saveBgColorBtn">儲存設定</button>
+            <button class="close-btn" id="closeBgColorModalBtn" type="button" aria-label="關閉">✕</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <label class="input-label">選擇護眼預設或模式：</label>
+          <div class="bg-preset-grid" id="bgPresetList">
+            <!-- 動態生成預設色票 -->
+          </div>
+
+          <label for="bgColorHexInput" class="input-label" style="margin-top: 10px;">手動選取自訂底色：</label>
+          <div class="bg-custom-row">
+            <input
+              type="color"
+              id="bgColorPicker"
+              class="bg-color-picker"
+              value="#EDF3EE"
+              title="點擊選取自訂底色"
+            />
+            <input
+              type="text"
+              id="bgColorHexInput"
+              class="assignee-input bg-hex-input"
+              placeholder="#EDF3EE"
+              maxlength="7"
+              autocomplete="off"
+            />
+            <button type="button" class="btn btn-secondary btn-sm" id="applyCustomBgColorBtn">套用色碼</button>
+          </div>
+
+          <div class="bg-preview-card" id="bgColorLivePreview">
+            <div class="bg-preview-header" id="bgPreviewHeader">
+              <span>PROJ Sprint 24 · 左右側欄預覽</span>
+              <span class="bg-preview-badge" id="bgPreviewBadge">進行中</span>
+            </div>
+            <div class="bg-preview-body" id="bgPreviewBody">
+              <div class="bg-preview-item" id="bgPreviewCard">
+                <span class="bg-preview-key" id="bgPreviewKey">PROJ-412</span>
+                <span class="bg-preview-text" id="bgPreviewText">卡片檢視 / 編輯模式底色預覽</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="helper-text">
+            套用於左右側欄、篩選工具列以及卡片檢視／編輯視窗。「自動護眼」會在 Jira 淺色主題時自動切換為柔和護眼底色，深色主題則維持原貌。
           </p>
         </div>
       </div>

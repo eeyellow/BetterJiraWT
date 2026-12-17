@@ -4806,6 +4806,120 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ Popup 擴充套件 Panel 左右側欄字型設定、排序、手動新增與同步檢查通過！');
   }
 
+  console.log('--- 測試 44: 淺色主題自動護眼底色與手動選取自訂底色功能檢查 ---');
+  {
+    const db = global.BetterJiraDB;
+    assert.strictEqual(db.DEFAULT_SETTINGS.sidebarBgColor, 'auto', 'DEFAULT_SETTINGS.sidebarBgColor 應預設為 auto');
+    assert.strictEqual(db.DEFAULT_EYE_CARE_BG, '#EDF3EE', 'DEFAULT_EYE_CARE_BG 應預設為 #EDF3EE');
+    assert(Array.isArray(db.BG_COLOR_PRESETS) && db.BG_COLOR_PRESETS.length >= 6, 'BG_COLOR_PRESETS 應包含多組護眼色票');
+
+    // 1. 測試 normalizeBgColorSetting
+    assert.strictEqual(db.normalizeBgColorSetting('auto'), 'auto');
+    assert.strictEqual(db.normalizeBgColorSetting('NONE'), 'none');
+    assert.strictEqual(db.normalizeBgColorSetting('#abc'), '#AABBCC');
+    assert.strictEqual(db.normalizeBgColorSetting('f4f1ea'), '#F4F1EA');
+    assert.strictEqual(db.normalizeBgColorSetting('invalid-color'), 'auto');
+
+    // 2. 測試 buildBgPalette 淺色與深色調色盤
+    const lightPalette = db.buildBgPalette('#F4F1EA');
+    assert.strictEqual(lightPalette.tone, 'light', '#F4F1EA 應識別為 light 色調');
+    assert.strictEqual(lightPalette.surface, '#F4F1EA', 'surface 應等於基礎底色');
+    assert.notStrictEqual(lightPalette.sunken, '#FFFFFF', 'sunken 不應為刺眼純白');
+    assert.notStrictEqual(lightPalette.input, '#FFFFFF', 'input 不應為刺眼純白');
+
+    const darkPalette = db.buildBgPalette('#1E2329');
+    assert.strictEqual(darkPalette.tone, 'dark', '#1E2329 應識別為 dark 色調');
+    assert.strictEqual(darkPalette.text, '#DEE4EA', '深色底色應搭配高對比淺字色');
+
+    // 3. 測試 BetterJiraDB saveSetting('sidebarBgColor', ...) 持久化
+    const savedBg44 = await db.saveSetting('sidebarBgColor', '#f4f1ea');
+    assert.strictEqual(savedBg44.sidebarBgColor, '#F4F1EA', 'saveSetting 應正規化並儲存 sidebarBgColor');
+
+    // 4. 測試 LayoutManager 依 Jira 淺/深色主題與使用者設定動態套用 --bjwt-bg-* 變數
+    const prevDocEl44 = global.document.documentElement;
+    const attrStore44 = new Map();
+    const styleStore44 = new Map();
+    global.document.documentElement = {
+      setAttribute: (k, v) => attrStore44.set(k, v),
+      getAttribute: (k) => (attrStore44.has(k) ? attrStore44.get(k) : null),
+      removeAttribute: (k) => attrStore44.delete(k),
+      appendChild: () => {},
+      style: {
+        setProperty: (k, v) => styleStore44.set(k, v),
+        removeProperty: (k) => styleStore44.delete(k)
+      }
+    };
+
+    const { LayoutManager } = BetterJira;
+    const prevSettings44 = LayoutManager.getCurrentSettings();
+
+    // 4a. Jira 淺色主題 + auto => 自動套用護眼柔綠 #EDF3EE
+    attrStore44.set('data-color-mode', 'light');
+    LayoutManager.setCurrentSettings({ ...savedBg44, sidebarBgColor: 'auto' });
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    assert.strictEqual(attrStore44.get('data-bjwt-bg-active'), 'true', 'Jira 淺色主題且為 auto 時應啟用護眼底色');
+    assert.strictEqual(attrStore44.get('data-bjwt-bg-tone'), 'light', '自動護眼應套用 light tone');
+    assert.strictEqual(styleStore44.get('--bjwt-bg-surface'), '#EDF3EE', '自動護眼應套用 #EDF3EE');
+
+    // 4b. Jira 深色主題 + auto => 不覆蓋
+    attrStore44.set('data-color-mode', 'dark');
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    assert(!attrStore44.has('data-bjwt-bg-active'), 'Jira 深色主題且為 auto 時不應覆蓋底色');
+    assert(!styleStore44.has('--bjwt-bg-surface'), 'Jira 深色主題且為 auto 時應移除 --bjwt-bg-surface');
+
+    // 4c. 使用者手動指定 #F4F1EA => 無論主題皆套用
+    LayoutManager.setCurrentSettings({ ...savedBg44, sidebarBgColor: '#F4F1EA' });
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    assert.strictEqual(attrStore44.get('data-bjwt-bg-active'), 'true', '手動指定底色時應強制啟用');
+    assert.strictEqual(styleStore44.get('--bjwt-bg-surface'), '#F4F1EA', '應套用使用者指定之 #F4F1EA');
+
+    // 4d. none => 不覆蓋
+    attrStore44.set('data-color-mode', 'light');
+    LayoutManager.setCurrentSettings({ ...savedBg44, sidebarBgColor: 'none' });
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    assert(!attrStore44.has('data-bjwt-bg-active'), '設定為 none 時不應覆蓋底色');
+
+    // 4e. 停用雙欄排版 => 清除底色屬性與變數
+    LayoutManager.setCurrentSettings({ ...savedBg44, sidebarBgColor: '#F4F1EA' });
+    LayoutManager.applyThemeAndLayout(true, 'Default');
+    LayoutManager.applyThemeAndLayout(false, 'Default');
+    assert(!attrStore44.has('data-bjwt-bg-active'), '停用版面時應清除 data-bjwt-bg-active');
+    assert(!styleStore44.has('--bjwt-bg-surface'), '停用版面時應清除 --bjwt-bg-surface');
+
+    LayoutManager.setCurrentSettings(prevSettings44);
+    global.document.documentElement = prevDocEl44;
+    await db.saveSetting('sidebarBgColor', 'auto');
+
+    // 5. 檢查 styles.css, runtime-styles.js, popup.html, popup.css, popup.js, content.js 結構完整性
+    const stylesCss44 = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf8');
+    const runtimeStyles44 = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/runtime-styles.js'), 'utf8');
+    const popupHtml44 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.html'), 'utf8');
+    const popupCss44 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.css'), 'utf8');
+    const popupJs44 = fs.readFileSync(path.resolve(__dirname, '..', 'popup.js'), 'utf8');
+    const contentJs44 = fs.readFileSync(path.resolve(__dirname, '..', 'content.js'), 'utf8');
+
+    [
+      ['styles.css', stylesCss44],
+      ['runtime-styles.js', runtimeStyles44]
+    ].forEach(([label, content]) => {
+      assert(content.includes('data-bjwt-bg-active="true"'), `${label} 應包含 data-bjwt-bg-active 樣式覆蓋`);
+      assert(content.includes('#bjwt-history-issue-modal'), `${label} 應涵蓋卡片檢視/編輯 Modal 底色覆蓋`);
+      assert(content.includes('.bjwt-edit-desc-rich'), `${label} 應涵蓋編輯模式所見即所得區塊底色覆蓋`);
+      assert(content.includes('.bjwt-history-card'), `${label} 應涵蓋右側欄卡片底色覆蓋`);
+    });
+
+    assert(popupHtml44.includes('id="openBgColorModalBtn"'), 'popup.html 應包含開啟底色設定按鈕');
+    assert(popupHtml44.includes('id="bgColorModal"'), 'popup.html 應包含底色設定彈窗');
+    assert(popupHtml44.includes('id="bgColorPicker"'), 'popup.html 應包含手動選取調色盤');
+    assert(popupHtml44.includes('id="bgColorHexInput"'), 'popup.html 應包含手動輸入色碼欄');
+    assert(popupHtml44.includes('id="saveBgColorBtn"'), 'popup.html 應包含儲存底色按鈕');
+    assert(popupCss44.includes('.bg-preset-grid') && popupCss44.includes('.bg-color-picker'), 'popup.css 應包含預設色票與調色盤樣式');
+    assert(popupJs44.includes('sidebarBgColor') && popupJs44.includes('renderBgColorModalState'), 'popup.js 應包含底色選取、預覽與儲存同步邏輯');
+    assert(contentJs44.includes('changes.sidebarBgColor'), 'content.js 應監聽 chrome.storage sidebarBgColor 變更並即時套用');
+
+    console.log('✓ 淺色主題自動護眼底色與手動選取自訂底色功能檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

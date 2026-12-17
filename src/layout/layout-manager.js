@@ -15,6 +15,7 @@
     backlogUrl: '',
     defaultSprint: '',
     sidebarFonts: [],
+    sidebarBgColor: 'auto',
     themeStyle: 'Default',
     enabled: true
   };
@@ -800,6 +801,113 @@
     }
   }
 
+  const BG_CSS_VAR_KEYS = [
+    ['--bjwt-bg-surface', 'surface'],
+    ['--bjwt-bg-raised', 'raised'],
+    ['--bjwt-bg-sunken', 'sunken'],
+    ['--bjwt-bg-overlay', 'overlay'],
+    ['--bjwt-bg-hovered', 'hovered'],
+    ['--bjwt-bg-input', 'input'],
+    ['--bjwt-bg-border', 'border'],
+    ['--bjwt-bg-border-bold', 'borderBold'],
+    ['--bjwt-bg-neutral', 'neutral'],
+    ['--bjwt-bg-selected', 'selected'],
+    ['--bjwt-bg-text', 'text'],
+    ['--bjwt-bg-text-subtle', 'textSubtle'],
+    ['--bjwt-bg-text-subtlest', 'textSubtlest']
+  ];
+
+  /**
+   * 偵測目前 Jira 頁面是否處於深色主題 (Dark Theme)
+   *
+   * @returns {boolean}
+   */
+  function detectJiraIsDarkTheme() {
+    if (typeof document === 'undefined' || !document.documentElement) return false;
+    const root = document.documentElement;
+    const colorMode = (
+      (typeof root.getAttribute === 'function' && root.getAttribute('data-color-mode')) ||
+      (document.body && typeof document.body.getAttribute === 'function' && document.body.getAttribute('data-color-mode')) ||
+      ''
+    ).toLowerCase();
+    if (colorMode === 'dark') return true;
+    if (colorMode === 'light') return false;
+
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function' && document.body) {
+      const bodyBg = window.getComputedStyle(document.body).backgroundColor || '';
+      const m = bodyBg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (m) {
+        const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+        return lum < 0.45;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * 清除頁面上的護眼/自訂底色屬性與 CSS 變數
+   */
+  function clearSidebarBgColorSetting() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    if (typeof root.removeAttribute === 'function') {
+      root.removeAttribute('data-bjwt-bg-active');
+      root.removeAttribute('data-bjwt-bg-tone');
+    }
+    if (root.style && typeof root.style.removeProperty === 'function') {
+      BG_CSS_VAR_KEYS.forEach(([cssVar]) => {
+        root.style.removeProperty(cssVar);
+      });
+    }
+  }
+
+  /**
+   * 依使用者設定之底色與 Jira 主題模式，套用或清除護眼/自訂底色調色盤
+   *
+   * @param {boolean} matched - 雙欄排版是否啟用
+   */
+  function applySidebarBgColorSetting(matched) {
+    if (!matched || typeof document === 'undefined' || !document.documentElement) {
+      clearSidebarBgColorSetting();
+      return;
+    }
+
+    const db =
+      (typeof window !== 'undefined' && window.BetterJiraDB) ||
+      (typeof global !== 'undefined' && global.BetterJiraDB);
+    if (!db || typeof db.normalizeBgColorSetting !== 'function' || typeof db.buildBgPalette !== 'function') {
+      clearSidebarBgColorSetting();
+      return;
+    }
+
+    const bgSetting = db.normalizeBgColorSetting(currentSettings && currentSettings.sidebarBgColor);
+    let resolvedHex = null;
+    if (bgSetting === 'none') {
+      resolvedHex = null;
+    } else if (bgSetting === 'auto') {
+      resolvedHex = detectJiraIsDarkTheme() ? null : (db.DEFAULT_EYE_CARE_BG || '#EDF3EE');
+    } else {
+      resolvedHex = bgSetting;
+    }
+
+    if (!resolvedHex) {
+      clearSidebarBgColorSetting();
+      return;
+    }
+
+    const palette = db.buildBgPalette(resolvedHex);
+    const root = document.documentElement;
+    if (typeof root.setAttribute === 'function') {
+      root.setAttribute('data-bjwt-bg-active', 'true');
+      root.setAttribute('data-bjwt-bg-tone', palette.tone);
+    }
+    if (root.style && typeof root.style.setProperty === 'function') {
+      BG_CSS_VAR_KEYS.forEach(([cssVar, prop]) => {
+        root.style.setProperty(cssVar, palette[prop]);
+      });
+    }
+  }
+
   /**
    * 套用選定主題樣式屬性，並建構或拆除雙欄排版
    *
@@ -819,6 +927,7 @@
         document.body.removeAttribute(LAYOUT_ACTIVE_ATTR);
       }
       applySidebarFontSetting(false);
+      applySidebarBgColorSetting(false);
       teardownTwoColumnBacklogLayout();
       return;
     }
@@ -832,6 +941,7 @@
     }
 
     applySidebarFontSetting(true);
+    applySidebarBgColorSetting(true);
 
     const sprintsHost = applyTwoColumnBacklogLayout();
     if (IssueModalComponent) {

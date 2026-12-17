@@ -262,6 +262,9 @@
         if (changes.sidebarFonts) {
           current.sidebarFonts = Array.isArray(changes.sidebarFonts.newValue) ? changes.sidebarFonts.newValue : [];
         }
+        if (changes.sidebarBgColor) {
+          current.sidebarBgColor = changes.sidebarBgColor.newValue;
+        }
         if (changes.enabled) {
           current.enabled = changes.enabled.newValue;
         }

@@ -787,3 +787,139 @@ body.is-disabled .menu-container {
   opacity: 0.35;
   cursor: not-allowed;
 }
+
+/* 1.5 畫面底色彈窗樣式 */
+.bg-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.bg-preset-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--text-main);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.bg-preset-btn:hover {
+  background: #f8f9fa;
+  border-color: #adb5bd;
+}
+
+.bg-preset-btn.is-active {
+  border-color: var(--primary-color);
+  background: rgba(13, 110, 253, 0.06);
+  box-shadow: 0 0 0 1px var(--primary-color);
+}
+
+.bg-preset-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  flex-shrink: 0;
+}
+
+.bg-preset-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bg-preset-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bg-preset-code {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.bg-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bg-color-picker {
+  width: 34px;
+  height: 31px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bg-hex-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  text-transform: uppercase;
+}
+
+.bg-preview-card {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.bg-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.bg-preview-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(22, 163, 74, 0.16);
+  color: #15803d;
+}
+
+.bg-preview-body {
+  padding: 8px;
+}
+
+.bg-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+}
+
+.bg-preview-key {
+  font-weight: 700;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.bg-preview-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
