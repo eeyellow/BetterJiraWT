@@ -4711,6 +4711,27 @@ console.log('--- 測試 14: Jira API 衝刺卡片請求去重、快取與冷卻�
     console.log('✓ 嚴格排除 Epic 卡片 (Epic / 史詩 / 大型工作) 出現在右側欄卡片清單與衝刺統計檢查通過！');
   }
 
+  console.log('--- 測試 42: 左右側欄統一使用等寬字體與 tabular-nums 樣式檢查 ---');
+  {
+    const stylesCss42 = fs.readFileSync(path.resolve(__dirname, '..', 'styles.css'), 'utf8');
+    const runtimeStyles42 = fs.readFileSync(path.resolve(__dirname, '..', 'src/components/runtime-styles.js'), 'utf8');
+
+    [
+      ['styles.css', stylesCss42],
+      ['runtime-styles.js', runtimeStyles42]
+    ].forEach(([label, content]) => {
+      assert(content.includes('--bjwt-sidebar-font:'), `${label} 應定義 --bjwt-sidebar-font 字型變數`);
+      assert(content.includes('monospace;'), `${label} --bjwt-sidebar-font 應包含 monospace 等寬字體`);
+      assert(content.includes('#bjwt-sprint-sidebar'), `${label} 應對左側欄 #bjwt-sprint-sidebar 套用字型`);
+      assert(content.includes('.bjwt-history-sprint-container'), `${label} 應對右側欄 .bjwt-history-sprint-container 套用字型`);
+      assert(content.includes('.bjwt-active-sprint-custom-view'), `${label} 應對右側欄 .bjwt-active-sprint-custom-view 套用字型`);
+      assert(content.includes('font-family: var(--bjwt-sidebar-font) !important;'), `${label} 應套用 --bjwt-sidebar-font`);
+      assert(content.includes('font-variant-numeric: tabular-nums !important;'), `${label} 應啟用 tabular-nums 等寬數字對齊`);
+    });
+
+    console.log('✓ 左右側欄統一使用等寬字體與 tabular-nums 樣式檢查通過！');
+  }
+
   console.log('============================================');
   console.log('🎉 所有單元與整合測試全部通過！功能完全一致且無退化！');
   console.log('============================================');

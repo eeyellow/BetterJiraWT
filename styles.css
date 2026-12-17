@@ -3,9 +3,25 @@
  * 僅在符合設定的「待辦事項網址」時透過 [data-betterjira-layout] 生效
  */
 
+:root {
+  --bjwt-sidebar-font: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans Mono CJK TC', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', monospace;
+}
+
 /* =========================================================
    待辦事項雙欄排版 (左欄約 20% 衝刺清單 / 右欄約 80% 選取衝刺的卡片，各自擁有獨立卷軸)
    ========================================================= */
+/* 左右側欄統一使用整齊的等寬字體與等寬數字對齊 */
+html[data-betterjira-layout="two-column"] #bjwt-sprint-sidebar,
+html[data-betterjira-layout="two-column"] #bjwt-sprint-sidebar *,
+html[data-betterjira-layout="two-column"] [data-bjwt-sprint-branch="true"][data-bjwt-sprint-active="true"],
+.bjwt-history-sprint-container,
+.bjwt-history-sprint-container *,
+.bjwt-active-sprint-custom-view,
+.bjwt-active-sprint-custom-view * {
+  font-family: var(--bjwt-sidebar-font) !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
 html[data-betterjira-layout="two-column"] [data-bjwt-layout-host="true"] {
   display: flex !important;
   flex-direction: row !important;

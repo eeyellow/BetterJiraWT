@@ -17,6 +17,19 @@
     const styleEl = document.createElement('style');
     styleEl.id = RUNTIME_STYLE_ID;
     styleEl.textContent = `
+      :root {
+        --bjwt-sidebar-font: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans Mono CJK TC', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', monospace;
+      }
+      html[data-betterjira-layout="two-column"] #bjwt-sprint-sidebar,
+      html[data-betterjira-layout="two-column"] #bjwt-sprint-sidebar *,
+      html[data-betterjira-layout="two-column"] [data-bjwt-sprint-branch="true"][data-bjwt-sprint-active="true"],
+      .bjwt-history-sprint-container,
+      .bjwt-history-sprint-container *,
+      .bjwt-active-sprint-custom-view,
+      .bjwt-active-sprint-custom-view * {
+        font-family: var(--bjwt-sidebar-font) !important;
+        font-variant-numeric: tabular-nums !important;
+      }
       .bjwt-icon-svg {
         display: inline-block !important;
         vertical-align: middle !important;
